@@ -1,11 +1,15 @@
 package de.streamvault.app
 
 import android.app.Activity
-import android.os.Bundle
+import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
 import android.graphics.Color
-import android.graphics.Typeface
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
@@ -13,93 +17,207 @@ import coil.load
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    private val worker = Executors.newSingleThreadExecutor()
-    private lateinit var list: LinearLayout
-    private lateinit var status: TextView
-    private lateinit var search: EditText
-    private lateinit var more: Button
-    private lateinit var scroll: ScrollView
-    private var page = 1
-    private var query = ""
-    private var loading = false
-    private val bg = Color.rgb(16,21,29)
-    private val gold = Color.rgb(216,180,119)
-    private val prefs by lazy { getSharedPreferences("progress",MODE_PRIVATE) }
-    private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
-    private fun label(text: String, size: Float, color: Int = Color.WHITE) = TextView(this).apply {
-        this.text = text; textSize = size; setTextColor(color)
-    }
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(16),dp(12),dp(16),0) }
-        root.addView(label("STREAMVAULT",26f,gold).apply { setTypeface(null,Typeface.BOLD) })
-        root.addView(label("Gronkh.tv • Inoffizieller Client",12f,Color.LTGRAY))
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        search = EditText(this).apply { hint = "Streams durchsuchen"; setSingleLine(); imeOptions = EditorInfo.IME_ACTION_SEARCH; textSize = 16f }
-        bar.addView(search,LinearLayout.LayoutParams(0,dp(52),1f))
-        val go = Button(this).apply { text = "Suchen"; setOnClickListener { startSearch() } }
-        bar.addView(go); root.addView(bar)
-        search.setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_SEARCH) { startSearch(); true } else false }
-        val archive = Button(this).apply { text = "Neueste Streams / Aktualisieren"; setOnClickListener { if (!loading) { search.setText(""); query=""; load(true) } } }
-        root.addView(archive)
-        status = label("Archiv wird geladen …",14f,Color.LTGRAY); root.addView(status)
-        scroll = ScrollView(this).apply { isFillViewport = true }
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(list)
-        root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        more = Button(this).apply { text = "Weitere Videos"; visibility = View.GONE; setOnClickListener { load(false) } }
-        root.addView(more)
+    private val worker=Executors.newSingleThreadExecutor()
+    private val library by lazy { Library(this) }
+    private val archive=linkedMapOf<String,Video>()
+    private val visible=mutableListOf<Video>()
+    private lateinit var list:ListView
+    private lateinit var adapter:BaseAdapter
+    private lateinit var search:EditText
+    private lateinit var status:TextView
+    private lateinit var searchBar:LinearLayout
+    private lateinit var nav:LinearLayout
+    private lateinit var footer:TextView
+    private var tab=0
+    private var page=1
+    private var query=""
+    private var loading=false
+    private var hasNext=true
+    private var failed=false
+    private var generation=0
+    private val tabs=listOf("Archiv","Weiter","Favoriten","Verlauf")
+    private fun dp(n:Int)=Ui.dp(this,n)
+    private fun text(v:String,size:Float,c:Int=Color.WHITE,b:Boolean=false)=Ui.label(this,v,size,c,b)
+    private fun column()=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+    private fun row()=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
+    override fun onCreate(state:Bundle?) {
+        super.onCreate(state)
+        val root=column().apply { setBackgroundColor(Ui.bg); setPadding(dp(14),dp(10),dp(14),dp(8)) }
+        val header=row()
+        val brand=column()
+        brand.addView(text("STREAMVAULT",25f,Ui.gold,true))
+        brand.addView(text("Gronkh.tv  •  Inoffiziell",12f,Ui.muted))
+        header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(Ui.action(this,"⚙") { settings() }.apply { contentDescription="Einstellungen" },LinearLayout.LayoutParams(dp(54),dp(48)))
+        root.addView(header)
+        searchBar=row().apply { setPadding(0,dp(14),0,dp(8)) }
+        search=EditText(this).apply {
+            hint="Streams suchen"; setHintTextColor(Ui.muted); setTextColor(Color.WHITE)
+            textSize=16f; setSingleLine(); imeOptions=EditorInfo.IME_ACTION_SEARCH
+            background=Ui.shape(this@MainActivity,Ui.panel); setPadding(dp(12),0,dp(12),0)
+        }
+        searchBar.addView(search,LinearLayout.LayoutParams(0,dp(48),1f))
+        searchBar.addView(Ui.action(this,"Suchen") { startSearch() },LinearLayout.LayoutParams(dp(88),dp(48)).apply { leftMargin=dp(8) })
+        search.setOnEditorActionListener { _,action,_ -> if(action==EditorInfo.IME_ACTION_SEARCH) { startSearch(); true } else false }
+        root.addView(searchBar)
+        val section=row()
+        status=text("Neueste Streams",15f,Ui.muted,true)
+        section.addView(status,LinearLayout.LayoutParams(0,-2,1f))
+        section.addView(Ui.action(this,"↻") { if(tab==0) { query=""; search.setText(""); load(true) } else refresh() }.apply { contentDescription="Aktualisieren" })
+        root.addView(section)
+        list=ListView(this).apply { divider=null; dividerHeight=dp(10); isVerticalScrollBarEnabled=false; clipToPadding=false; setPadding(0,dp(8),0,dp(10)); descendantFocusability=ViewGroup.FOCUS_AFTER_DESCENDANTS }
+        footer=Ui.action(this,"Weitere Videos") { if(tab==0 && !loading && hasNext) load(false) }
+        list.addFooterView(footer,null,false)
+        adapter=object:BaseAdapter() {
+            override fun getCount()=visible.size
+            override fun getItem(position:Int)=visible[position]
+            override fun getItemId(position:Int)=position.toLong()
+            override fun getView(position:Int,convertView:View?,parent:ViewGroup):View=card(visible[position])
+        }
+        list.adapter=adapter
+        list.setOnScrollListener(object:AbsListView.OnScrollListener {
+            override fun onScrollStateChanged(v:AbsListView?,s:Int) {}
+            override fun onScroll(v:AbsListView?,first:Int,count:Int,total:Int) {
+                if(tab==0 && !loading && !failed && hasNext && visible.isNotEmpty() && count>0 && first+count>=total-2)
+                    list.post { if(tab==0 && !loading && !failed && hasNext) load(false) }
+            }
+        })
+        root.addView(list,LinearLayout.LayoutParams(-1,0,1f))
+        nav=row().apply { setPadding(0,dp(6),0,0) }
+        root.addView(nav)
         setContentView(root)
+        navigation()
         load(true)
     }
+    private fun navigation() {
+        nav.removeAllViews()
+        tabs.forEachIndexed { index,name ->
+            nav.addView(Ui.action(this,name,tab==index) {
+                if(tab!=index) { tab=index; navigation(); refresh(); list.setSelection(0) }
+            },LinearLayout.LayoutParams(0,dp(52),1f).apply { if(index>0) leftMargin=dp(5) })
+        }
+    }
+    private fun refresh() {
+        visible.clear()
+        visible.addAll(when(tab) {
+            1 -> library.all().filter { library.position(it.video.id)>0 }.map { it.video }
+            2 -> library.all().filter { it.favorite }.map { it.video }
+            3 -> library.all().filter { it.lastPlayed>0 }.map { it.video }
+            else -> archive.values.toList()
+        })
+        searchBar.visibility=if(tab==0) View.VISIBLE else View.GONE
+        footer.visibility=if(tab==0 && (hasNext || loading)) View.VISIBLE else View.GONE
+        footer.text=when { loading -> "Lade weitere Streams …"; failed -> "Erneut versuchen"; else -> "Weitere Videos" }
+        footer.isEnabled=!loading
+        status.text=when {
+            tab==0 && loading -> "Archiv wird geladen …"
+            tab==0 && failed -> "Archiv nicht erreichbar • erneut versuchen"
+            tab==0 -> (if(query.isBlank()) "Neueste Streams" else "Suche: "+query)+"  •  "+visible.size
+            visible.isEmpty() -> tabs[tab]+" • Noch keine Videos"
+            else -> tabs[tab]+"  •  "+visible.size
+        }
+        adapter.notifyDataSetChanged()
+    }
     private fun startSearch() {
-        if (loading) return
-        query = search.text.toString().trim()
+        query=search.text.toString().trim()
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(search.windowToken,0)
         search.clearFocus()
         load(true)
     }
-    private fun load(reset: Boolean) {
-        if (loading) return
-        if (reset) { page=1; list.removeAllViews(); scroll.scrollTo(0,0) }
-        loading=true; more.isEnabled=false; status.text="Lade Seite ${page} …"
-        val requestedPage = page
-        val term = query
+    private fun load(reset:Boolean) {
+        if(!reset && (loading || !hasNext)) return
+        if(reset) { generation++; archive.clear(); page=1; hasNext=true; list.setSelection(0) }
+        val token=generation; val requested=page; val term=query
+        loading=true; failed=false; refresh()
         worker.execute {
-            val result = runCatching { GronkhApi.archive(term,requestedPage) }
+            val result=runCatching { GronkhApi.archive(term,requested) }
             runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                loading=false; more.isEnabled=true
+                if(isDestroyed || token!=generation) return@runOnUiThread
+                loading=false
                 result.onSuccess { data ->
-                    data.videos.forEach { addVideo(it) }
-                    status.text = if (list.childCount==0) "Keine Videos gefunden." else "${list.childCount} Videos • " + if (term.isBlank()) "Archiv" else term
-                    more.visibility = if (data.hasNext && data.videos.isNotEmpty()) View.VISIBLE else View.GONE
-                    page=requestedPage+1
+                    val before=archive.size
+                    data.videos.forEach { archive[it.id]=it; library.remember(it) }
+                    hasNext=data.hasNext && archive.size>before
+                    page=requested+1
                 }.onFailure { error ->
-                    status.text="Laden fehlgeschlagen: ${error.message ?: "Unbekannter Fehler"}. Bitte erneut versuchen."
-                    more.text="Erneut versuchen"; more.visibility=View.VISIBLE
+                    failed=true
+                    if(tab==0) Toast.makeText(this,error.message ?: "Netzwerkfehler",Toast.LENGTH_LONG).show()
                 }
-                if (result.isSuccess) more.text="Weitere Videos"
+                refresh()
             }
         }
     }
-    private fun addVideo(video: Video) {
-        val card = LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.rgb(28,36,47))
-            isFocusable=true; isClickable=true
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity,PlayerActivity::class.java).putExtra("id",video.id).putExtra("title",video.title).putExtra("playlist",video.playlist))
+    private fun card(v:Video):View {
+        val card=column().apply { background=Ui.shape(this@MainActivity,Ui.panel,16); clipToOutline=true; setPadding(dp(9),dp(9),dp(9),dp(8)) }
+        val img=ImageView(this).apply {
+            scaleType=ImageView.ScaleType.CENTER_CROP; background=Ui.shape(this@MainActivity,Ui.bg,12); clipToOutline=true
+            contentDescription="Video abspielen"; setOnClickListener { open(v) }
+        }
+        img.load(v.thumbnail) { crossfade(true); size(720,405) }
+        card.addView(img,LinearLayout.LayoutParams(-1,dp(188)))
+        val title=text(v.title,16f,Color.WHITE,true).apply {
+            maxLines=3; ellipsize=TextUtils.TruncateAt.END; setPadding(dp(5),dp(9),dp(5),0); setOnClickListener { open(v) }
+        }
+        card.addView(title)
+        val pos=library.position(v.id)
+        if(pos>0 && v.seconds>0) {
+            val bar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply {
+                max=1000; progress=((pos.toDouble()/1000/v.seconds)*1000).toInt().coerceIn(0,1000)
+                progressTintList=android.content.res.ColorStateList.valueOf(Ui.gold)
+            }
+            card.addView(bar,LinearLayout.LayoutParams(-1,dp(8)).apply { topMargin=dp(8) })
+        }
+        val bottom=row()
+        val mins=v.seconds/60
+        val duration=if(mins>0) (mins/60).toString()+" h "+(mins%60)+" min" else "Video"
+        bottom.addView(text(duration+if(pos>0) "  •  "+(pos/60000)+" min gesehen" else "",12f,Ui.muted),LinearLayout.LayoutParams(0,-2,1f))
+        val fav=library.find(v.id)?.favorite==true
+        bottom.addView(Ui.action(this,if(fav) "★" else "☆") {
+            val on=library.favorite(v); refresh()
+            Toast.makeText(this,if(on) "Favorit gespeichert" else "Favorit entfernt",Toast.LENGTH_SHORT).show()
+        }.apply { contentDescription=if(fav) "Favorit entfernen" else "Favorit hinzufügen" })
+        bottom.addView(Ui.action(this,if(pos>0) "▶ Weiter" else "▶ Play",true) { open(v) },LinearLayout.LayoutParams(-2,dp(48)).apply { leftMargin=dp(5) })
+        card.addView(bottom)
+        return card
+    }
+    private fun open(v:Video) {
+        startActivity(Intent(this,PlayerActivity::class.java).putExtra("id",v.id).putExtra("title",v.title)
+            .putExtra("playlist",v.playlist).putExtra("thumbnail",v.thumbnail).putExtra("seconds",v.seconds))
+    }
+    private fun settings() {
+        val options=arrayOf("Updates auf GitHub prüfen","Bibliothek sichern (JSON)","Bibliothek wiederherstellen (JSON)","Über StreamVault")
+        AlertDialog.Builder(this).setTitle("StreamVault 0.2.0").setItems(options) { _,which ->
+            when(which) {
+                0 -> {
+                    val url="https://github.com/MRFloyd84/streamvault/actions"
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }
+                        .onFailure { Toast.makeText(this,"Bitte GitHub im Browser öffnen.",Toast.LENGTH_LONG).show() }
+                }
+                1 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"streamvault-backup.json"),101)
+                2 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),102)
+                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 0.2.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über das private GitHub-Repository im Browser.").setPositiveButton("OK",null).show()
+            }
+        }.show()
+    }
+    @Deprecated("Legacy Android document picker")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(resultCode!=RESULT_OK) return
+        val uri=data?.data ?: return
+        if(requestCode!=101 && requestCode!=102) return
+        val result=runCatching {
+            if(requestCode==101) {
+                val out=contentResolver.openOutputStream(uri) ?: error("Datei nicht verfügbar")
+                out.use { it.write(library.export().toByteArray(Charsets.UTF_8)) }
+            } else {
+                val input=contentResolver.openInputStream(uri) ?: error("Datei nicht verfügbar")
+                val raw=input.bufferedReader().use { it.readText() }
+                library.restore(raw)
             }
         }
-        val image = ImageView(this).apply { scaleType=ImageView.ScaleType.CENTER_CROP; setBackgroundColor(Color.DKGRAY); contentDescription=null }
-        if (video.thumbnail.isNotBlank()) image.load(video.thumbnail) { crossfade(true) }
-        card.addView(image,LinearLayout.LayoutParams(-1,dp(180)))
-        card.addView(label(video.title,18f).apply { setPadding(0,dp(8),0,dp(4)); setTypeface(null,Typeface.BOLD) })
-        val resume = prefs.getLong(video.id,0L)
-        val mins=video.seconds/60
-        val info = if (mins>0) "${mins/60} h ${mins%60} min" else "Video"
-        card.addView(label(info + if(resume>10000) "  •  Fortsetzen bei ${resume/60000} min" else "  •  Ansehen",13f,gold))
-        list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(12) })
+        Toast.makeText(this,if(result.isSuccess) "Erfolgreich" else "Fehler: "+result.exceptionOrNull()?.message,Toast.LENGTH_LONG).show()
+        refresh()
     }
+    override fun onResume() { super.onResume(); if(::adapter.isInitialized) refresh() }
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
 }
