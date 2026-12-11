@@ -20,6 +20,7 @@ import java.util.concurrent.Executors
 class TvActivity : Activity() {
     private val worker=Executors.newSingleThreadExecutor()
     private val library by lazy { Library(this) }
+    private val updater by lazy { Updater(this) }
     private val archive=linkedMapOf<String,Video>()
     private val visible=mutableListOf<Video>()
     private lateinit var grid:GridView
@@ -227,11 +228,11 @@ class TvActivity : Activity() {
         query=term; tab=0; selectedId=null; navigation(); nav.getChildAt(0)?.requestFocus(); load(true)
     }
     private fun info() {
-        AlertDialog.Builder(this).setTitle("StreamVault TV 0.3.0")
-            .setMessage("Inoffizieller Gronkh.tv-Client\n\nOK: Video starten\nOK halten: Favoriten\nIm Player: Steuerkreuz oben oder Menü für Kapitel, Qualität, Tempo und Timer.\n\nVerlauf und Favoriten werden auf diesem Gerät gespeichert. Updates: privates GitHub-Repository, Actions.")
-            .setPositiveButton("OK",null).show()
+        AlertDialog.Builder(this).setTitle("StreamVault TV 0.4.0")
+            .setMessage("Inoffizieller Gronkh.tv-Client\n\nOK: Video starten\nOK halten: Favoriten\nIm Player: Steuerkreuz oben oder Menü für Kapitel, Qualität, Tempo und Timer.\n\nVerlauf und Favoriten werden auf diesem Gerät gespeichert. Updates: signierte GitHub Releases.")
+            .setPositiveButton("OK",null).setNeutralButton("Updates prüfen") { _,_ -> updater.check() }.show()
     }
-    override fun onResume() { super.onResume(); if(::adapter.isInitialized) refresh() }
+    override fun onResume() { super.onResume(); if(::adapter.isInitialized) { refresh(); updater.onResume() } }
     override fun onSaveInstanceState(outState:Bundle) {
         outState.putInt("tab",tab); outState.putString("query",query); outState.putString("selected",selectedId)
         super.onSaveInstanceState(outState)

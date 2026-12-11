@@ -19,6 +19,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private val worker=Executors.newSingleThreadExecutor()
     private val library by lazy { Library(this) }
+    private val updater by lazy { Updater(this) }
     private val archive=linkedMapOf<String,Video>()
     private val visible=mutableListOf<Video>()
     private lateinit var list:ListView
@@ -186,17 +187,13 @@ class MainActivity : Activity() {
             .putExtra("playlist",v.playlist).putExtra("thumbnail",v.thumbnail).putExtra("seconds",v.seconds))
     }
     private fun settings() {
-        val options=arrayOf("Updates auf GitHub prüfen","Bibliothek sichern (JSON)","Bibliothek wiederherstellen (JSON)","Über StreamVault")
-        AlertDialog.Builder(this).setTitle("StreamVault 0.3.0").setItems(options) { _,which ->
+        val options=arrayOf("App-Updates prüfen","Bibliothek sichern (JSON)","Bibliothek wiederherstellen (JSON)","Über StreamVault")
+        AlertDialog.Builder(this).setTitle("StreamVault 0.4.0").setItems(options) { _,which ->
             when(which) {
-                0 -> {
-                    val url="https://github.com/MRFloyd84/streamvault/actions"
-                    runCatching { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }
-                        .onFailure { Toast.makeText(this,"Bitte GitHub im Browser öffnen.",Toast.LENGTH_LONG).show() }
-                }
+                0 -> updater.check()
                 1 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"streamvault-backup.json"),101)
                 2 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),102)
-                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 0.3.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über das private GitHub-Repository im Browser.").setPositiveButton("OK",null).show()
+                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 0.4.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
             }
         }.show()
     }
@@ -219,6 +216,6 @@ class MainActivity : Activity() {
         Toast.makeText(this,if(result.isSuccess) "Erfolgreich" else "Fehler: "+result.exceptionOrNull()?.message,Toast.LENGTH_LONG).show()
         refresh()
     }
-    override fun onResume() { super.onResume(); if(::adapter.isInitialized) refresh() }
+    override fun onResume() { super.onResume(); if(::adapter.isInitialized) { refresh(); updater.onResume() } }
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
 }

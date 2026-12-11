@@ -1,10 +1,14 @@
 # StreamVault
 
-Inoffizieller Android-Client für Gronkh.tv, für persönlichen Gebrauch. Nicht mit Gronkh oder Gronkh.tv verbunden.
+Inoffizieller Android- und Google-TV-Client für Gronkh.tv. Keine Verbindung zum Anbieter. Keine eigenen Streamingserver, keine Video-Downloads oder Zugangsumgehung.
 
-## v0.1.0 – Entwicklungsstand
-Android-Archiv, Suche und HLS-Player mit lokalem Wiedergabefortschritt. Keine Downloads, keine Zugangsumgehung, keine eigenen Streamingserver. API-Verfügbarkeit und Nutzungsbedingungen müssen vor weiterer Verteilung geprüft werden.
+## Funktionen
+Archiv, Suche, Favoriten, Verlauf, Wiedergabefortschritt, Kapitel, Tempo, Qualität, Sleep-Timer, Smartphone-PiP und TV-Fernbedienung. Alle Bibliotheksdaten bleiben lokal. Update-Prüfungen kontaktieren GitHub; Videos und Metadaten werden vom Originalanbieter geladen.
 
-Technische Schnittstellenreferenz: https://github.com/CE-Repo/plugin.video.gronkhtv (MIT). Eigenständige Android-Implementierung.
+## Installation
+Stabile APKs werden nach Einrichtung der Signatur über GitHub Releases bereitgestellt. Debug-Builds in Actions sind nur zum Testen. Vor einem Signaturwechsel Bibliothek in den Smartphone-Einstellungen als JSON sichern und danach wiederherstellen. Auf TV ist der Export abhängig von der Verfügbarkeit eines Android-Dokumentanbieters; noch nicht getestet.
 
-APK: GitHub Actions → Android APK → Artifacts (Debug-Build). Noch nicht auf einem Gerät getestet.
+## Veröffentlichung
+Vor öffentlicher Verteilung API-Nutzung und Markenrechte mit dem Anbieter klären. Keine offizielle App. Schnittstellenreferenz: https://github.com/CE-Repo/plugin.video.gronkhtv (MIT, Copyright 2026 U3knOwn). Eigenständige Android-Implementierung. Die Freigabe einer eigenen Quellcode-Lizenz bedarf der Entscheidung des Repository-Eigentümers.
+
+Siehe RELEASE.md für Signatur und Veröffentlichung.
