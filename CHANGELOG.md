@@ -1,3 +1,9 @@
+# StreamVault 0.5.2
+
+- Kontrolliertes Testupdate für den korrigierten Update-Manager aus 0.5.1.
+- Versionsnummer aktualisiert; keine Änderungen an Wiedergabe, Bibliothek, Synchronisation oder Signaturprüfung.
+- Test: 0.5.1 (signierte Release-APK) → Info → Updates prüfen → Download & installieren → Versionsnummer 0.5.2 kontrollieren. Favoriten und Fortschritt müssen erhalten bleiben.
+
 # StreamVault 0.5.1
 
 - Korrigiert falsche Signaturwarnung bei fehlenden APK-Zertifikatsmetadaten auf Android.
