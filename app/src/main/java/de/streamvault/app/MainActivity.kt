@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private fun row()=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
+        if(Device.isTv(this)) { startActivity(Intent(this,TvActivity::class.java)); finish(); return }
         val root=column().apply { setBackgroundColor(Ui.bg); setPadding(dp(14),dp(10),dp(14),dp(8)) }
         val header=row()
         val brand=column()
@@ -186,7 +187,7 @@ class MainActivity : Activity() {
     }
     private fun settings() {
         val options=arrayOf("Updates auf GitHub prüfen","Bibliothek sichern (JSON)","Bibliothek wiederherstellen (JSON)","Über StreamVault")
-        AlertDialog.Builder(this).setTitle("StreamVault 0.2.0").setItems(options) { _,which ->
+        AlertDialog.Builder(this).setTitle("StreamVault 0.3.0").setItems(options) { _,which ->
             when(which) {
                 0 -> {
                     val url="https://github.com/MRFloyd84/streamvault/actions"
@@ -195,7 +196,7 @@ class MainActivity : Activity() {
                 }
                 1 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"streamvault-backup.json"),101)
                 2 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),102)
-                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 0.2.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über das private GitHub-Repository im Browser.").setPositiveButton("OK",null).show()
+                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 0.3.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über das private GitHub-Repository im Browser.").setPositiveButton("OK",null).show()
             }
         }.show()
     }

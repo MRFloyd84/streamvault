@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.widget.TextView
 
@@ -25,7 +26,13 @@ object Ui {
     fun action(c:Context,value:String,selected:Boolean=false,click:()->Unit)=label(c,value,14f,if(selected) bg else gold,true).apply {
         gravity=Gravity.CENTER; minHeight=dp(c,48)
         setPadding(dp(c,10),dp(c,8),dp(c,10),dp(c,8))
-        background=RippleDrawable(ColorStateList.valueOf(0x33FFFFFF),shape(c,if(selected) gold else panel,12),null)
+        val normal=if(selected) gold else panel
+        val focused=shape(c,normal,12).apply { setStroke(dp(c,3),if(selected) Color.WHITE else gold) }
+        val states=StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused),focused)
+            addState(intArrayOf(),shape(c,normal,12))
+        }
+        background=RippleDrawable(ColorStateList.valueOf(0x33FFFFFF),states,null)
         isClickable=true; isFocusable=true; setOnClickListener { click() }
     }
 }

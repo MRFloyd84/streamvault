@@ -8,6 +8,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.util.Rational
 import android.view.View
+import android.view.KeyEvent
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.os.Bundle
@@ -37,6 +38,8 @@ class PlayerActivity : Activity() {
     private lateinit var video:Video
     private val library by lazy { Library(this) }
     private var fullscreen=false
+    private val tv by lazy { Device.isTv(this) }
+    private var tvOptionsOpen=false
     private var sleepAt=0L
     private var speed=1f
     private var quality=Int.MAX_VALUE
@@ -86,9 +89,11 @@ class PlayerActivity : Activity() {
         buttons.addView(Ui.action(this,"PiP") { pip() })
         controls=HorizontalScrollView(this); controls.addView(buttons); root.addView(controls)
         setContentView(root)
-        view.setFullscreenButtonClickListener { toggleFullscreen() }
+        view.setFullscreenButtonClickListener { if(tv) tvOptions() else toggleFullscreen() }
+        if(tv) { fullscreen=true; chrome(); view.isFocusable=true; view.requestFocus() }
     }
     private fun toggleFullscreen() {
+        if(tv) { tvOptions(); return }
         fullscreen=!fullscreen
         requestedOrientation=if(fullscreen) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         chrome()
@@ -96,8 +101,8 @@ class PlayerActivity : Activity() {
     private fun chrome() {
         val pip=isInPictureInPictureMode
         top.visibility=if(fullscreen || pip) View.GONE else View.VISIBLE
-        controls.visibility=if(pip) View.GONE else View.VISIBLE
-        status.visibility=if(fullscreen || pip) View.GONE else View.VISIBLE
+        controls.visibility=if(pip || tv) View.GONE else View.VISIBLE
+        status.visibility=if((fullscreen && !tv) || pip) View.GONE else View.VISIBLE
         view.useController=!pip
         if(android.os.Build.VERSION.SDK_INT>=30) {
             window.insetsController?.let { controller ->
@@ -114,6 +119,44 @@ class PlayerActivity : Activity() {
     override fun onConfigurationChanged(config:Configuration) { super.onConfigurationChanged(config); chrome() }
     override fun onPictureInPictureModeChanged(inPip:Boolean,config:Configuration) {
         super.onPictureInPictureModeChanged(inPip,config); chrome()
+    }
+    override fun dispatchKeyEvent(event:KeyEvent):Boolean {
+        if(tv && event.action==KeyEvent.ACTION_DOWN && !tvOptionsOpen) {
+            when(event.keyCode) {
+                KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_UP -> { if(event.repeatCount==0) tvOptions(); return true }
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { player?.let { if(it.isPlaying) it.pause() else it.play() }; view.showController(); return true }
+                KeyEvent.KEYCODE_MEDIA_PLAY -> { player?.play(); return true }
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> { player?.pause(); return true }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { player?.let { it.seekTo(it.currentPosition+30000) }; view.showController(); return true }
+                KeyEvent.KEYCODE_MEDIA_REWIND -> { player?.let { it.seekTo((it.currentPosition-30000).coerceAtLeast(0)) }; view.showController(); return true }
+                KeyEvent.KEYCODE_BACK -> { if(event.repeatCount==0) finish(); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    if(!view.isControllerFullyVisible) { view.showController(); return true }
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+    private fun tvOptions() {
+        if(tvOptionsOpen || isFinishing) return
+        tvOptionsOpen=true
+        val entries=arrayOf("Wiedergabe / Pause","30 Sekunden zurück","30 Sekunden vor","Kapitel","Videoqualität","Geschwindigkeit","Sleep-Timer","Von Anfang an","Erneut laden","Zurück zum Archiv")
+        val dialog=AlertDialog.Builder(this).setTitle("StreamVault • Wiedergabe").setItems(entries) { _,i ->
+            when(i) {
+                0 -> player?.let { if(it.isPlaying) it.pause() else it.play() }
+                1 -> player?.let { it.seekTo((it.currentPosition-30000).coerceAtLeast(0)) }
+                2 -> player?.let { it.seekTo(it.currentPosition+30000) }
+                3 -> chooseChapters()
+                4 -> chooseQuality()
+                5 -> chooseSpeed()
+                6 -> chooseTimer()
+                7 -> { resumeMs=0; player?.seekTo(0); prefs.edit().remove(id).apply() }
+                8 -> { save(); release(); open() }
+                9 -> finish()
+            }
+        }.setNegativeButton("Schließen",null).create()
+        dialog.setOnDismissListener { tvOptionsOpen=false; view.requestFocus() }
+        dialog.show()
     }
     private fun pip() {
         if(!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) || player==null) {
@@ -174,6 +217,7 @@ class PlayerActivity : Activity() {
     private fun open() {
         val token=++generation
         status.text="Stream wird geladen …"
+        if(tv) status.visibility=View.VISIBLE
         val endpoint=intent.getStringExtra("playlist").orEmpty()
         worker.execute {
             val result=runCatching { GronkhApi.resolve(endpoint) }
@@ -187,10 +231,11 @@ class PlayerActivity : Activity() {
                     p.addListener(object:Player.Listener {
                         override fun onPlaybackStateChanged(state:Int) {
                             status.text=when(state) { Player.STATE_BUFFERING -> "Puffert …"; Player.STATE_READY -> ""; Player.STATE_ENDED -> "Video beendet"; else -> "Bereit" }
+                            if(tv) status.visibility=if(state==Player.STATE_READY) View.GONE else View.VISIBLE
                             if(state==Player.STATE_READY && !marked) { library.played(video); marked=true }
                             if(state==Player.STATE_ENDED) { resumeMs=0; prefs.edit().remove(id).apply() }
                         }
-                        override fun onPlayerError(error:PlaybackException) { status.text="Player: ${error.errorCodeName}. Erneut laden oder Originalseite nutzen." }
+                        override fun onPlayerError(error:PlaybackException) { if(tv) status.visibility=View.VISIBLE; status.text="Player: ${error.errorCodeName}. Erneut laden oder Originalseite nutzen." }
                     })
                     p.setMediaItem(MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build())
                     p.seekTo(resumeMs); p.prepare(); p.playWhenReady=true
