@@ -21,6 +21,8 @@ class TvActivity : Activity() {
     private val worker=Executors.newSingleThreadExecutor()
     private val library by lazy { Library(this) }
     private val updater by lazy { Updater(this) }
+    private val watch by lazy { WatchTools(this) }
+    private val sync by lazy { SyncTools(this) { refresh() } }
     private val archive=linkedMapOf<String,Video>()
     private val visible=mutableListOf<Video>()
     private lateinit var grid:GridView
@@ -64,6 +66,7 @@ class TvActivity : Activity() {
         brand.addView(label("TV EDITION  •  Gronkh.tv  •  Inoffiziell",12f,Ui.muted))
         header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
         header.addView(button("Suche") { search() },LinearLayout.LayoutParams(dp(100),dp(48)))
+        header.addView(button("Extras") { extras() },LinearLayout.LayoutParams(dp(108),dp(48)).apply { leftMargin=dp(10) })
         header.addView(button("Info") { info() },LinearLayout.LayoutParams(dp(86),dp(48)).apply { leftMargin=dp(10) })
         root.addView(header)
         nav=row().apply { setPadding(0,dp(14),0,dp(10)) }
@@ -201,13 +204,13 @@ class TvActivity : Activity() {
     private fun selectedVideo()=visible.firstOrNull { it.id==selectedId } ?: visible.firstOrNull()
     private fun videoOptions(v:Video) {
         val fav=library.find(v.id)?.favorite==true
-        AlertDialog.Builder(this).setTitle(v.title).setItems(arrayOf("Abspielen",if(fav) "Favorit entfernen" else "Zu Favoriten hinzufügen")) { _,i ->
-            if(i==0) open(v) else { library.favorite(v); refresh() }
+        AlertDialog.Builder(this).setTitle(v.title).setItems(arrayOf("Abspielen",if(fav) "Favorit entfernen" else "Zu Favoriten hinzufügen","Zur Warteschlange hinzufügen","Nach diesem Spiel suchen")) { _,i ->
+            when(i) { 0 -> open(v); 1 -> { library.favorite(v); refresh() }; 2 -> Toast.makeText(this,if(watch.add(v)) "Hinzugefügt" else "Bereits enthalten oder Liste voll",Toast.LENGTH_SHORT).show(); 3 -> changeQuery(v.game.ifBlank { v.title }) }
         }.setNegativeButton("Schließen",null).show()
     }
     private fun open(v:Video) {
-        startActivity(Intent(this,PlayerActivity::class.java).putExtra("id",v.id).putExtra("title",v.title)
-            .putExtra("playlist",v.playlist).putExtra("thumbnail",v.thumbnail).putExtra("seconds",v.seconds))
+        watch.remove(v.id)
+        startActivity(WatchTools.intent(this,v))
     }
     private fun search() {
         val input=EditText(this).apply { setSingleLine(); hint="Titel oder Spiel"; setText(query); selectAll() }
@@ -227,8 +230,31 @@ class TvActivity : Activity() {
     private fun changeQuery(term:String) {
         query=term; tab=0; selectedId=null; navigation(); nav.getChildAt(0)?.requestFocus(); load(true)
     }
+    private fun extras() {
+        AlertDialog.Builder(this).setTitle("StreamVault Extras")
+            .setItems(arrayOf("Spiele im geladenen Archiv","Warteschlange","Live auf Twitch","Zuschauerstatistik","Gerätesynchronisation","Bibliothek sichern","Bibliothek wiederherstellen")) { _,i ->
+                when(i) {
+                    0 -> {
+                        val games=archive.values.map { it.game }.filter { it.isNotBlank() }.distinct().sorted()
+                        if(games.isEmpty()) Toast.makeText(this,"Keine Spiel-Metadaten verfügbar",Toast.LENGTH_LONG).show()
+                        else AlertDialog.Builder(this).setTitle("Spiele im Archiv").setItems(games.toTypedArray()) { _,j -> changeQuery(games[j]) }.setNegativeButton("Schließen",null).show()
+                    }
+                    1 -> watch.showQueue(this) { refresh() }
+                    2 -> watch.live(this)
+                    3 -> AlertDialog.Builder(this).setTitle("Zuschauerstatistik").setMessage(watch.summary()).setPositiveButton("OK",null).show()
+                    4 -> sync.menu()
+                    5 -> BackupTools.pick(this,false)
+                    6 -> BackupTools.pick(this,true)
+                }
+            }.setNegativeButton("Schließen",null).show()
+    }
+    @Deprecated("Legacy Android document picker")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        BackupTools.result(this,requestCode,resultCode,data) { refresh() }
+    }
     private fun info() {
-        AlertDialog.Builder(this).setTitle("StreamVault TV 0.4.0")
+        AlertDialog.Builder(this).setTitle("StreamVault TV 0.5.0")
             .setMessage("Inoffizieller Gronkh.tv-Client\n\nOK: Video starten\nOK halten: Favoriten\nIm Player: Steuerkreuz oben oder Menü für Kapitel, Qualität, Tempo und Timer.\n\nVerlauf und Favoriten werden auf diesem Gerät gespeichert. Updates: signierte GitHub Releases.")
             .setPositiveButton("OK",null).setNeutralButton("Updates prüfen") { _,_ -> updater.check() }.show()
     }

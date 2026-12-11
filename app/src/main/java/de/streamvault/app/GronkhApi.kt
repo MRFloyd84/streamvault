@@ -9,7 +9,7 @@ import java.io.IOException
 import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
 
-data class Video(val id: String, val title: String, val thumbnail: String, val playlist: String, val seconds: Long)
+data class Video(val id: String, val title: String, val thumbnail: String, val playlist: String, val seconds: Long, val game: String = "")
 data class VideoPage(val videos: List<Video>, val hasNext: Boolean)
 
 object GronkhApi {
@@ -75,7 +75,7 @@ object GronkhApi {
             val title = item.text("title").ifBlank { "Stream " + item.text("episode") }
             val image = safeUrl(urls?.text("thumbnail").orEmpty().ifBlank { item.text("preview_url") })
             val playlist = safeUrl(urls?.text("playlist").orEmpty().ifBlank { base + "videos/" + id + "/playlist" })
-            Video(id,title,image,playlist,item.optLong("video_length",item.optJSONObject("meta")?.optLong("duration") ?: 0))
+            Video(id,title,image,playlist,item.optLong("video_length",item.optJSONObject("meta")?.optLong("duration") ?: 0),item.optJSONObject("category")?.text("title").orEmpty().ifBlank { item.optJSONObject("game")?.text("name").orEmpty() })
         }
         val meta = root.optJSONObject("meta")
         return VideoPage(results, meta?.let { it.optInt("current_page",page) < it.optInt("last_page",page) } ?: (items.length() >= 20))

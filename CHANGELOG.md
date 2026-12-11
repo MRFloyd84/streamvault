@@ -1,8 +1,9 @@
-# StreamVault 0.4.0
+# StreamVault 0.5.0
 
-- Integrierte Versionsprüfung für Android und Google TV.
-- APK-Download mit SHA-256-, Paket-, Versions- und Signaturprüfung.
-- Signierte GitHub Releases mit dauerhaftem Schlüssel.
-- Wiedergabe-Engine und Bibliothek aus 0.3.0 unverändert.
+- Player-Diagnose, lokale Wiedergabezeit-Statistik, TV-Backup.
+- Spiele aus vorhandenen API-Metadaten, Suche nach Spiel.
+- Manuelle Warteschlange und optionaler Auto-Start mit Countdown.
+- Twitch-Verknüpfungen (kein nativer Live-Player oder Live-Status).
+- Optionaler eigener HTTPS-Snapshot-Sync; Server separat einrichten, kein automatisches Zusammenführen.
 
-Hinweis: Beim einmaligen Wechsel von einer anders signierten Debug-APK vorher die Bibliothek sichern.
+Die Wiedergabe-Engine bleibt Media3/HLS. Funktionen noch nicht auf Geräten getestet.

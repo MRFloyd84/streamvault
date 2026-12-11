@@ -37,6 +37,11 @@ class PlayerActivity : Activity() {
     private lateinit var controls:HorizontalScrollView
     private lateinit var video:Video
     private val library by lazy { Library(this) }
+    private val watch by lazy { WatchTools(this) }
+    private lateinit var diagnostics:TextView
+    private var lastTick=0L
+    private var autoplayDialog:AlertDialog?=null
+    private var endedHandled=false
     private var fullscreen=false
     private val tv by lazy { Device.isTv(this) }
     private var tvOptionsOpen=false
@@ -50,7 +55,9 @@ class PlayerActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("progress",MODE_PRIVATE) }
     private val saver=object:Runnable {
         override fun run() {
+            recordTime()
             save()
+            updateDiagnostics()
             if(sleepAt>0 && android.os.SystemClock.elapsedRealtime()>=sleepAt) {
                 sleepAt=0; player?.pause()
                 if(!isInPictureInPictureMode) Toast.makeText(this@PlayerActivity,"Sleep-Timer abgelaufen",Toast.LENGTH_SHORT).show()
@@ -61,7 +68,7 @@ class PlayerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         id=intent.getStringExtra("id").orEmpty()
-        video=Video(id,intent.getStringExtra("title").orEmpty(),intent.getStringExtra("thumbnail").orEmpty(),intent.getStringExtra("playlist").orEmpty(),intent.getLongExtra("seconds",0L))
+        video=Video(id,intent.getStringExtra("title").orEmpty(),intent.getStringExtra("thumbnail").orEmpty(),intent.getStringExtra("playlist").orEmpty(),intent.getLongExtra("seconds",0L),intent.getStringExtra("game").orEmpty())
         speed=savedInstanceState?.getFloat("speed",1f) ?: 1f
         quality=savedInstanceState?.getInt("quality",Int.MAX_VALUE) ?: Int.MAX_VALUE
         sleepAt=savedInstanceState?.getLong("sleep",0L) ?: 0L
@@ -73,7 +80,14 @@ class PlayerActivity : Activity() {
         top.addView(TextView(this).apply { text=intent.getStringExtra("title"); setTextColor(Color.WHITE); textSize=16f; maxLines=2 },LinearLayout.LayoutParams(0,-2,1f))
         root.addView(top)
         view=PlayerView(this).apply { useController=true; setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING) }
-        root.addView(view,LinearLayout.LayoutParams(-1,0,1f))
+        val frame=FrameLayout(this)
+        frame.addView(view,FrameLayout.LayoutParams(-1,-1))
+        diagnostics=TextView(this).apply {
+            setTextColor(Color.WHITE); textSize=12f; setPadding(16,12,16,12); setBackgroundColor(0xDD10151D.toInt())
+            visibility=View.GONE
+        }
+        frame.addView(diagnostics,FrameLayout.LayoutParams(-2,-2,android.view.Gravity.TOP or android.view.Gravity.START))
+        root.addView(frame,LinearLayout.LayoutParams(-1,0,1f))
         status=TextView(this).apply { setTextColor(Color.WHITE); setPadding(16,8,16,8) }
         root.addView(status)
         val buttons=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
@@ -87,6 +101,7 @@ class PlayerActivity : Activity() {
         buttons.addView(Ui.action(this,"Kapitel") { chooseChapters() })
         buttons.addView(Ui.action(this,"Timer") { chooseTimer() })
         buttons.addView(Ui.action(this,"PiP") { pip() })
+        buttons.addView(Ui.action(this,"Statistik") { toggleDiagnostics() })
         controls=HorizontalScrollView(this); controls.addView(buttons); root.addView(controls)
         setContentView(root)
         view.setFullscreenButtonClickListener { if(tv) tvOptions() else toggleFullscreen() }
@@ -140,7 +155,7 @@ class PlayerActivity : Activity() {
     private fun tvOptions() {
         if(tvOptionsOpen || isFinishing) return
         tvOptionsOpen=true
-        val entries=arrayOf("Wiedergabe / Pause","30 Sekunden zurück","30 Sekunden vor","Kapitel","Videoqualität","Geschwindigkeit","Sleep-Timer","Von Anfang an","Erneut laden","Zurück zum Archiv")
+        val entries=arrayOf("Wiedergabe / Pause","30 Sekunden zurück","30 Sekunden vor","Kapitel","Videoqualität","Geschwindigkeit","Sleep-Timer","Von Anfang an","Erneut laden","Zurück zum Archiv","Player-Statistik","Warteschlange")
         val dialog=AlertDialog.Builder(this).setTitle("StreamVault • Wiedergabe").setItems(entries) { _,i ->
             when(i) {
                 0 -> player?.let { if(it.isPlaying) it.pause() else it.play() }
@@ -153,6 +168,8 @@ class PlayerActivity : Activity() {
                 7 -> { resumeMs=0; player?.seekTo(0); prefs.edit().remove(id).apply() }
                 8 -> { save(); release(); open() }
                 9 -> finish()
+                10 -> toggleDiagnostics()
+                11 -> watch.showQueue(this) { }
             }
         }.setNegativeButton("Schließen",null).create()
         dialog.setOnDismissListener { tvOptionsOpen=false; view.requestFocus() }
@@ -213,7 +230,7 @@ class PlayerActivity : Activity() {
             }
         }
     }
-    override fun onStart() { super.onStart(); active=true; open(); handler.postDelayed(saver,5000) }
+    override fun onStart() { super.onStart(); active=true; lastTick=android.os.SystemClock.elapsedRealtime(); open(); handler.postDelayed(saver,5000) }
     private fun open() {
         val token=++generation
         status.text="Stream wird geladen …"
@@ -233,7 +250,7 @@ class PlayerActivity : Activity() {
                             status.text=when(state) { Player.STATE_BUFFERING -> "Puffert …"; Player.STATE_READY -> ""; Player.STATE_ENDED -> "Video beendet"; else -> "Bereit" }
                             if(tv) status.visibility=if(state==Player.STATE_READY) View.GONE else View.VISIBLE
                             if(state==Player.STATE_READY && !marked) { library.played(video); marked=true }
-                            if(state==Player.STATE_ENDED) { resumeMs=0; prefs.edit().remove(id).apply() }
+                            if(state==Player.STATE_ENDED) { resumeMs=0; prefs.edit().remove(id).apply(); if(!endedHandled) { endedHandled=true; watch.finish(video); if(sleepAt==0L) offerNext() } }
                         }
                         override fun onPlayerError(error:PlaybackException) { if(tv) status.visibility=View.VISIBLE; status.text="Player: ${error.errorCodeName}. Erneut laden oder Originalseite nutzen." }
                     })
@@ -242,6 +259,47 @@ class PlayerActivity : Activity() {
                 }.onFailure { status.text="Stream nicht verfügbar: ${it.message ?: "Fehler"}" }
             }
         }
+    }
+    private fun recordTime() {
+        val now=android.os.SystemClock.elapsedRealtime()
+        val elapsed=now-lastTick
+        lastTick=now
+        if(player?.isPlaying==true) watch.addTime(video,elapsed)
+    }
+    private fun toggleDiagnostics() {
+        diagnostics.visibility=if(diagnostics.visibility==View.VISIBLE) View.GONE else View.VISIBLE
+        updateDiagnostics()
+    }
+    private fun updateDiagnostics() {
+        if(diagnostics.visibility!=View.VISIBLE) return
+        val p=player ?: return
+        val v=p.videoFormat; val a=p.audioFormat
+        diagnostics.text=buildString {
+            append("STREAMVAULT • PLAYER\n")
+            append("Auflösung: "+(v?.let { it.width.toString()+" × "+it.height } ?: "–")+"\n")
+            append("Bildrate: "+(v?.frameRate?.takeIf { it>0 }?.toString() ?: "–")+" fps\n")
+            append("Video-Bitrate (Format): "+(v?.bitrate?.takeIf { it>0 }?.let { String.format(java.util.Locale.US,"%.2f",it/1000000.0) } ?: "–")+" Mbit/s\n")
+            append("Video: "+(v?.sampleMimeType ?: "–")+"\nAudio: "+(a?.sampleMimeType ?: "–")+"\n")
+            append("Puffer: "+String.format(java.util.Locale.US,"%.1f",p.totalBufferedDuration/1000.0)+" s\n")
+            append("Dropped Frames: "+(p.videoDecoderCounters?.droppedBufferCount ?: 0)+"\n")
+            append("Tempo: "+p.playbackParameters.speed+"×")
+        }
+    }
+    private fun offerNext() {
+        if(!watch.auto() || !active || isInPictureInPictureMode || isFinishing) return
+        val next=watch.queue().firstOrNull { it.id!=id } ?: return
+        val dialog=AlertDialog.Builder(this).setTitle("Als Nächstes").setMessage(next.title+"\nStart in 10 Sekunden")
+            .setPositiveButton("Jetzt abspielen") { _,_ -> playNext(next) }
+            .setNegativeButton("Abbrechen",null).create()
+        autoplayDialog=dialog
+        dialog.setOnDismissListener { if(autoplayDialog==dialog) autoplayDialog=null }
+        dialog.show()
+        handler.postDelayed({ if(active && dialog.isShowing && !isFinishing && !isInPictureInPictureMode) { dialog.dismiss(); playNext(next) } },10000)
+    }
+    private fun playNext(next:Video) {
+        watch.remove(next.id)
+        startActivity(WatchTools.intent(this,next))
+        finish()
     }
     private fun save() {
         val p=player ?: return
@@ -252,6 +310,6 @@ class PlayerActivity : Activity() {
     }
     private fun release() { generation++; view.player=null; player?.release(); player=null }
     override fun onSaveInstanceState(outState:Bundle) { save(); outState.putLong("position",resumeMs); outState.putFloat("speed",speed); outState.putInt("quality",quality); outState.putLong("sleep",sleepAt); super.onSaveInstanceState(outState) }
-    override fun onStop() { active=false; handler.removeCallbacks(saver); save(); release(); super.onStop() }
+    override fun onStop() { recordTime(); active=false; autoplayDialog?.dismiss(); handler.removeCallbacks(saver); save(); release(); super.onStop() }
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
 }

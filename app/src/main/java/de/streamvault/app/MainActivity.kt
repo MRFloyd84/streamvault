@@ -20,6 +20,8 @@ class MainActivity : Activity() {
     private val worker=Executors.newSingleThreadExecutor()
     private val library by lazy { Library(this) }
     private val updater by lazy { Updater(this) }
+    private val watch by lazy { WatchTools(this) }
+    private val sync by lazy { SyncTools(this) { refresh() } }
     private val archive=linkedMapOf<String,Video>()
     private val visible=mutableListOf<Video>()
     private lateinit var list:ListView
@@ -50,6 +52,7 @@ class MainActivity : Activity() {
         brand.addView(text("STREAMVAULT",25f,Ui.gold,true))
         brand.addView(text("Gronkh.tv  •  Inoffiziell",12f,Ui.muted))
         header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(Ui.action(this,"☰") { extras() })
         header.addView(Ui.action(this,"⚙") { settings() }.apply { contentDescription="Einstellungen" },LinearLayout.LayoutParams(dp(54),dp(48)))
         root.addView(header)
         searchBar=row().apply { setPadding(0,dp(14),0,dp(8)) }
@@ -161,6 +164,10 @@ class MainActivity : Activity() {
             maxLines=3; ellipsize=TextUtils.TruncateAt.END; setPadding(dp(5),dp(9),dp(5),0); setOnClickListener { open(v) }
         }
         card.addView(title)
+        card.setOnLongClickListener { videoOptions(v); true }
+        img.setOnLongClickListener { videoOptions(v); true }
+        title.setOnLongClickListener { videoOptions(v); true }
+        if(v.game.isNotBlank()) card.addView(text(v.game,12f,Ui.gold))
         val pos=library.position(v.id)
         if(pos>0 && v.seconds>0) {
             val bar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply {
@@ -183,17 +190,44 @@ class MainActivity : Activity() {
         return card
     }
     private fun open(v:Video) {
-        startActivity(Intent(this,PlayerActivity::class.java).putExtra("id",v.id).putExtra("title",v.title)
-            .putExtra("playlist",v.playlist).putExtra("thumbnail",v.thumbnail).putExtra("seconds",v.seconds))
+        watch.remove(v.id)
+        startActivity(WatchTools.intent(this,v))
+    }
+    private fun videoOptions(v:Video) {
+        AlertDialog.Builder(this).setTitle(v.title).setItems(arrayOf("Abspielen","Zur Warteschlange hinzufügen","Nach diesem Spiel suchen")) { _,i ->
+            when(i) {
+                0 -> open(v)
+                1 -> Toast.makeText(this,if(watch.add(v)) "Hinzugefügt" else "Bereits enthalten oder Liste voll",Toast.LENGTH_SHORT).show()
+                2 -> { tab=0; navigation(); query=v.game.ifBlank { v.title }; search.setText(query); load(true) }
+            }
+        }.setNegativeButton("Schließen",null).show()
+    }
+    private fun extras() {
+        AlertDialog.Builder(this).setTitle("StreamVault").setItems(arrayOf("Spiele im geladenen Archiv","Warteschlange","Live auf Twitch","Zuschauerstatistik","Gerätesynchronisation")) { _,i ->
+            when(i) {
+                0 -> games()
+                1 -> watch.showQueue(this) { refresh() }
+                2 -> watch.live(this)
+                3 -> AlertDialog.Builder(this).setTitle("Zuschauerstatistik").setMessage(watch.summary()).setPositiveButton("OK",null).show()
+                4 -> sync.menu()
+            }
+        }.setNegativeButton("Schließen",null).show()
+    }
+    private fun games() {
+        val games=archive.values.map { it.game }.filter { it.isNotBlank() }.distinct().sorted()
+        if(games.isEmpty()) { Toast.makeText(this,"Keine Spiel-Metadaten im geladenen Archiv",Toast.LENGTH_LONG).show(); return }
+        AlertDialog.Builder(this).setTitle("Spiele im Archiv").setItems(games.toTypedArray()) { _,i ->
+            tab=0; navigation(); query=games[i]; search.setText(query); load(true)
+        }.setNegativeButton("Schließen",null).show()
     }
     private fun settings() {
         val options=arrayOf("App-Updates prüfen","Bibliothek sichern (JSON)","Bibliothek wiederherstellen (JSON)","Über StreamVault")
-        AlertDialog.Builder(this).setTitle("StreamVault 0.4.0").setItems(options) { _,which ->
+        AlertDialog.Builder(this).setTitle("StreamVault 0.5.0").setItems(options) { _,which ->
             when(which) {
                 0 -> updater.check()
                 1 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"streamvault-backup.json"),101)
                 2 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),102)
-                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 0.4.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
+                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 0.5.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
             }
         }.show()
     }
