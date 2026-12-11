@@ -80,7 +80,7 @@ class TvActivity : Activity() {
             horizontalSpacing=dp(14); verticalSpacing=dp(14)
             stretchMode=GridView.STRETCH_COLUMN_WIDTH
             gravity=Gravity.CENTER
-            setSelector(selector()); drawSelectorOnTop=true
+            setSelector(selector()); setDrawSelectorOnTop(true)
             isFocusable=true; isFocusableInTouchMode=false
             clipToPadding=false; setPadding(dp(3),dp(8),dp(3),dp(10))
         }
