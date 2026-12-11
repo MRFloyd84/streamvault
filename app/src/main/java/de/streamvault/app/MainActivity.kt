@@ -52,6 +52,7 @@ class MainActivity : Activity() {
         brand.addView(text("STREAMVAULT",25f,Ui.gold,true))
         brand.addView(text("Gronkh.tv  •  Inoffiziell",12f,Ui.muted))
         header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(Ui.action(this,"Twitch") { startActivity(Intent(this,TwitchActivity::class.java)) })
         header.addView(Ui.action(this,"☰") { extras() })
         header.addView(Ui.action(this,"⚙") { settings() }.apply { contentDescription="Einstellungen" },LinearLayout.LayoutParams(dp(54),dp(48)))
         root.addView(header)
@@ -222,12 +223,12 @@ class MainActivity : Activity() {
     }
     private fun settings() {
         val options=arrayOf("App-Updates prüfen","Bibliothek sichern (JSON)","Bibliothek wiederherstellen (JSON)","Über StreamVault")
-        AlertDialog.Builder(this).setTitle("StreamVault 0.5.2").setItems(options) { _,which ->
+        AlertDialog.Builder(this).setTitle("StreamVault 0.6.0").setItems(options) { _,which ->
             when(which) {
                 0 -> updater.check()
                 1 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"streamvault-backup.json"),101)
                 2 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),102)
-                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 0.5.2\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
+                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 0.6.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
             }
         }.show()
     }

@@ -92,14 +92,5 @@ class WatchTools(private val context:Context) {
         builder.setNeutralButton(if(auto()) "Autoplay aus" else "Autoplay an") { _,_ -> setAuto(!auto()); showQueue(activity,refresh) }
             .setNegativeButton("Schließen",null).show()
     }
-    fun live(activity:Activity) {
-        AlertDialog.Builder(activity).setTitle("Live auf Twitch")
-            .setMessage("Der aktuelle Live-Status ist im offiziellen Twitch-Client sichtbar. StreamVault verwendet keine privaten Twitch-Schlüssel.")
-            .setItems(arrayOf("Gronkh","GronkhTV 24/7")) { _,i ->
-                val uri=Uri.parse(if(i==0) "https://www.twitch.tv/gronkh" else "https://www.twitch.tv/gronkhtv")
-                runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW,uri)) }.onFailure {
-                    Toast.makeText(activity,"Keine geeignete Twitch-App oder Browser installiert.",Toast.LENGTH_LONG).show()
-                }
-            }.setNegativeButton("Schließen",null).show()
-    }
+    fun live(activity:Activity) { activity.startActivity(Intent(activity,TwitchActivity::class.java)) }
 }

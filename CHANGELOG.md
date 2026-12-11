@@ -1,3 +1,12 @@
+# StreamVault 0.6.0
+
+- Separater Twitch-Bereich für Android und TV, Gerätecode-Anmeldung mit eigener Public Client-ID.
+- Offizielle Helix-API: gefolgte Kanäle, Live-Status, Zuschauerzahlen, Kategorie, Kanalsuche.
+- Zugangstoken lokal mit Android Keystore verschlüsselt, keine Client Secrets in APK.
+- Kanal, VODs und Clips über offizielle Twitch-App oder Browser öffnen. Keine native Twitch-Wiedergabe in diesem Release.
+- Gronkh.tv-Player und Update-Manager unverändert.
+- Twitch-Anmeldung und TV-Bedienung noch nicht praktisch getestet.
+
 # StreamVault 0.5.2
 
 - Kontrolliertes Testupdate für den korrigierten Update-Manager aus 0.5.1.

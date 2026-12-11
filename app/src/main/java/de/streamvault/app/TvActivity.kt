@@ -66,6 +66,7 @@ class TvActivity : Activity() {
         brand.addView(label("TV EDITION  •  Gronkh.tv  •  Inoffiziell",12f,Ui.muted))
         header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
         header.addView(button("Suche") { search() },LinearLayout.LayoutParams(dp(100),dp(48)))
+        header.addView(button("Twitch") { startActivity(Intent(this,TwitchActivity::class.java)) },LinearLayout.LayoutParams(dp(100),dp(48)).apply { leftMargin=dp(10) })
         header.addView(button("Extras") { extras() },LinearLayout.LayoutParams(dp(108),dp(48)).apply { leftMargin=dp(10) })
         header.addView(button("Info") { info() },LinearLayout.LayoutParams(dp(86),dp(48)).apply { leftMargin=dp(10) })
         root.addView(header)
@@ -254,7 +255,7 @@ class TvActivity : Activity() {
         BackupTools.result(this,requestCode,resultCode,data) { refresh() }
     }
     private fun info() {
-        AlertDialog.Builder(this).setTitle("StreamVault TV 0.5.2")
+        AlertDialog.Builder(this).setTitle("StreamVault TV 0.6.0")
             .setMessage("Inoffizieller Gronkh.tv-Client\n\nOK: Video starten\nOK halten: Favoriten\nIm Player: Steuerkreuz oben oder Menü für Kapitel, Qualität, Tempo und Timer.\n\nVerlauf und Favoriten werden auf diesem Gerät gespeichert. Updates: signierte GitHub Releases.")
             .setPositiveButton("OK",null).setNeutralButton("Updates prüfen") { _,_ -> updater.check() }.show()
     }
