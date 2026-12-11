@@ -47,7 +47,7 @@ class PlayerActivity : Activity() {
         val controls=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         controls.addView(Button(this).apply { text="−30 s"; setOnClickListener { player?.let { it.seekTo((it.currentPosition-30000).coerceAtLeast(0)) } } })
         controls.addView(Button(this).apply { text="+30 s"; setOnClickListener { player?.let { it.seekTo(it.currentPosition+30000) } } })
-        controls.addView(Button(this).apply { text="Neustart"; setOnClickListener { player?.seekTo(0); resumeMs=0; prefs.edit().remove(id).apply() } })
+        controls.addView(Button(this).apply { text="Neustart"; setOnClickListener { player?.seekTo(0); resumeMs=0; prefs.edit().remove(this@PlayerActivity.id).apply() } })
         controls.addView(Button(this).apply { text="Erneut laden"; setOnClickListener { save(); release(); open() } })
         val h=HorizontalScrollView(this); h.addView(controls); root.addView(h)
         setContentView(root)
