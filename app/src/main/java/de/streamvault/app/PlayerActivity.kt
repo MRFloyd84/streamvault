@@ -125,7 +125,7 @@ class PlayerActivity : Activity() {
     private fun chooseSpeed() {
         val values=floatArrayOf(0.5f,0.75f,1f,1.25f,1.5f,1.75f,2f)
         AlertDialog.Builder(this).setTitle("Wiedergabegeschwindigkeit")
-            .setSingleChoiceItems(values.map { it.toString()+"×" }.toTypedArray(),values.indexOf(speed)) { d,i ->
+            .setSingleChoiceItems(values.map { it.toString()+"×" }.toTypedArray(),values.indexOfFirst { it == speed }) { d,i ->
                 speed=values[i]; player?.setPlaybackSpeed(speed); d.dismiss()
             }.setNegativeButton("Abbrechen",null).show()
     }
