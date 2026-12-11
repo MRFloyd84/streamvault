@@ -127,7 +127,7 @@ class Updater(private val activity:Activity) {
         executor.execute {
             val result=runCatching {
                 val dir=File(activity.cacheDir,"updates").apply { mkdirs() }
-                val temp=File(dir,"download.tmp")
+                val temp=File(dir,"download-part.apk")
                 val dest=File(dir,"streamvault.apk")
                 temp.delete()
                 try {
@@ -154,8 +154,23 @@ class Updater(private val activity:Activity) {
                     val current=installed()
                     if(info.packageName!=activity.packageName || code(info)<=code(current) || info.versionName!=release.tag.removePrefix("v"))
                         throw IOException("Paket oder Version stimmt nicht")
-                    if(certs(info).isEmpty() || certs(info)!=certs(current))
-                        throw IOException("Andere APK-Signatur. Sichere deine Daten vor einem einmaligen Wechsel von Debug zu Release.")
+                    val installedCerts=certs(current).ifEmpty {
+                        @Suppress("DEPRECATION")
+                        activity.packageManager.getPackageInfo(activity.packageName,PackageManager.GET_SIGNATURES)
+                            .signatures.orEmpty().map { sha(it.toByteArray()) }.toSet()
+                    }
+                    val archiveCerts=certs(info).ifEmpty {
+                        @Suppress("DEPRECATION")
+                        activity.packageManager.getPackageArchiveInfo(temp.absolutePath,PackageManager.GET_SIGNATURES)
+                            ?.signatures.orEmpty().map { sha(it.toByteArray()) }.toSet()
+                    }
+                    // Some Android versions return no signing information for APK archives.
+                    // Never treat unavailable information as a proven mismatch.
+                    // Android's package installer always verifies the APK and update signer.
+                    if(installedCerts.isNotEmpty() && archiveCerts.isNotEmpty() && archiveCerts!=installedCerts)
+                        throw IOException("APK-Signatur stimmt nicht mit der installierten App überein. Update abgebrochen.")
+                    if(installedCerts.isEmpty() || archiveCerts.isEmpty())
+                        android.util.Log.i("StreamVaultUpdater","Archive signing metadata unavailable; Android installer will verify the signature.")
                     dest.delete()
                     if(!temp.renameTo(dest)) throw IOException("APK konnte nicht gespeichert werden")
                     dest

@@ -1,3 +1,11 @@
+# StreamVault 0.5.1
+
+- Korrigiert falsche Signaturwarnung bei fehlenden APK-Zertifikatsmetadaten auf Android.
+- APK-Zwischendatei mit .apk-Endung, zusätzlicher Legacy-Zertifikatsabruf.
+- SHA-256, Paketname, Versionsprüfung und Android-Systemsignaturprüfung bleiben aktiv. Tatsächlich unterschiedliche auslesbare Zertifikate werden blockiert.
+- Release-Build prüft den bestehenden Signatur-Fingerabdruck; Zertifikats-Namensangaben werden nicht mehr ausgegeben.
+- Keine Änderungen an der Wiedergabe.
+
 # StreamVault 0.5.0
 
 - Player-Diagnose, lokale Wiedergabezeit-Statistik, TV-Backup.

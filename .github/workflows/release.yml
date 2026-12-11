@@ -42,7 +42,10 @@ jobs:
           mkdir -p dist
           "$tools/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           "$tools/apksigner" sign --ks "$key" --ks-key-alias streamvault --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out dist/streamvault.apk "$RUNNER_TEMP/aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs dist/streamvault.apk
+          report=$("$tools/apksigner" verify --verbose --print-certs dist/streamvault.apk)
+          fingerprint=$(printf '%s\n' "$report" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          test "$fingerprint" = "b6d245aad4b6bceae1322a17c5ff6afac8b7d4fa522df941c527ea72f3f16aa1" || { echo "Unexpected release signing certificate"; exit 1; }
+          echo "APK signature verified; certificate fingerprint: $fingerprint"
           (cd dist && sha256sum streamvault.apk > streamvault.apk.sha256)
       - name: Publish signed APK
         env:
