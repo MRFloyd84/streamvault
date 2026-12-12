@@ -1,3 +1,10 @@
+# StreamVault 0.6.4 – Chat und Mauszeiger
+
+- Virtueller Mauszeiger für Twitch-WebView: Steuerkreuz bewegt, OK klickt, Zurück/Menü beendet den Modus. Keine automatischen Cookie-Entscheidungen.
+- Schmalerer Chat (22 % statt 29 %, abhängig von Fenstergröße); Breite im Menü zwischen 22/27/33 % wählbar und lokal gespeichert.
+- Player im Chat-Modus möglichst im 16:9-Format zentriert; keine Streckung oder Beschneidung des Videos.
+- Aktualisierte GitHub-Pages-Seite erforderlich. Praktischer TV-Test ausstehend.
+
 # StreamVault 0.6.3 – Twitch TV controls
 
 - Native, fernbedienbare Buttons für Vollbild, Chat und Player-Menü.

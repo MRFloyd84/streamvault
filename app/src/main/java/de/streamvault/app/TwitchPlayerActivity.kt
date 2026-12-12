@@ -7,6 +7,12 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.view.MotionEvent
+import android.view.InputDevice
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
@@ -33,6 +39,57 @@ class TwitchPlayerActivity:Activity() {
     private var fullscreen=false
     private var chat=false
     private var menuOpen=false
+    private var pointerMode=false
+    private var pointerX=0f
+    private var pointerY=0f
+    private lateinit var pointerLayer:View
+    private val playerPrefs by lazy { getSharedPreferences("twitch_player",MODE_PRIVATE) }
+    private var chatWidth=22
+    private fun setPointer(on:Boolean) {
+        if(!::pointerLayer.isInitialized) return
+        if(on && custom!=null) exitFullscreen()
+        if(on && (web.width<2 || web.height<2)) { message("Player noch nicht bereit."); return }
+        pointerMode=on
+        pointerLayer.visibility=if(on) View.VISIBLE else View.GONE
+        if(on) {
+            pointerX=web.width*(if(chat && !fullscreen) 0.88f else 0.5f)
+            pointerY=web.height*0.68f
+            web.requestFocus()
+            pointerLayer.invalidate()
+            message("Zeiger: Pfeiltasten bewegen • OK klickt • Zurück beendet")
+        } else if(!fullscreen) menuButton.requestFocus() else web.requestFocus()
+    }
+    private fun movePointer(dx:Float,dy:Float,repeat:Int) {
+        val step=Ui.dp(this,if(repeat>8) 32 else if(repeat>2) 20 else 10).toFloat()
+        pointerX=(pointerX+dx*step).coerceIn(0f,(web.width-1).coerceAtLeast(0).toFloat())
+        pointerY=(pointerY+dy*step).coerceIn(0f,(web.height-1).coerceAtLeast(0).toFloat())
+        pointerLayer.invalidate()
+    }
+    private fun clickPointer() {
+        if(web.width<2 || web.height<2) return
+        val x=pointerX.coerceIn(0f,(web.width-1).toFloat())
+        val y=pointerY.coerceIn(0f,(web.height-1).toFloat())
+        val now=SystemClock.uptimeMillis()
+        for(action in intArrayOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
+            val ev=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,x,y,0)
+            ev.source=InputDevice.SOURCE_TOUCHSCREEN
+            try { web.dispatchTouchEvent(ev) } finally { ev.recycle() }
+        }
+        pointerLayer.invalidate()
+    }
+    private fun chooseChatWidth() {
+        val widths=intArrayOf(22,27,33)
+        val d=AlertDialog.Builder(this).setTitle("Chat-Breite")
+            .setSingleChoiceItems(arrayOf("Schmal (22 %)","Normal (27 %)","Breit (33 %)"),widths.indexOf(chatWidth)) { dialog,i ->
+                chatWidth=widths[i]
+                playerPrefs.edit().putInt("chat_width",chatWidth).apply()
+                command("window.streamVaultChatWidth ? window.streamVaultChatWidth("+chatWidth+") : false")
+                dialog.dismiss()
+            }.setNegativeButton("Schließen",null).create()
+        menuOpen=true
+        d.setOnDismissListener { menuOpen=false }
+        d.show()
+    }
     private fun command(js:String,done:((String)->Unit)?=null) {
         if(!::web.isInitialized || isFinishing || isDestroyed) return
         if(!allowedPage(Uri.parse(web.url.orEmpty()))) {
@@ -43,7 +100,7 @@ class TwitchPlayerActivity:Activity() {
     }
     private fun message(text:String) { Toast.makeText(this,text,Toast.LENGTH_SHORT).show() }
     private fun syncChat(notify:Boolean=false) {
-        command("window.streamVaultChat ? window.streamVaultChat("+ (chat && !fullscreen) +") : null") { value ->
+        command("window.streamVaultChatWidth && window.streamVaultChatWidth("+chatWidth+"); window.streamVaultChat ? window.streamVaultChat("+ (chat && !fullscreen) +") : null") { value ->
             if(notify && value!="true") message("Chat noch nicht verfügbar. Player neu laden.")
         }
         chatButton.text=if(chat) "Chat aus" else "Chat an"
@@ -54,6 +111,7 @@ class TwitchPlayerActivity:Activity() {
     }
     @Suppress("DEPRECATION")
     private fun setFullscreen(on:Boolean) {
+        if(pointerMode) setPointer(false)
         if(custom!=null) exitFullscreen()
         fullscreen=on
         bar.visibility=if(on) View.GONE else View.VISIBLE
@@ -95,11 +153,13 @@ class TwitchPlayerActivity:Activity() {
             dialog.show()
         }
     }
+    private fun showChatWidthAfterMenu() { root.post { if(!isFinishing && !isDestroyed) chooseChatWidth() } }
     private fun playerMenu() {
         if(menuOpen || isFinishing) return
+        if(pointerMode) setPointer(false)
         if(custom!=null) exitFullscreen()
         val entries=arrayOf("Play / Pause",if(fullscreen) "Vollbild verlassen" else "Vollbild", "Videoqualität",
-            if(chat) "Chat ausblenden" else "Chat einblenden", "Ton an / aus", "Neu laden", "Extern auf Twitch öffnen")
+            if(chat) "Chat ausblenden" else "Chat einblenden", "Ton an / aus", "Neu laden", "Extern auf Twitch öffnen", "Mauszeiger aktivieren", "Chat-Breite")
         val d=AlertDialog.Builder(this).setTitle(channel+" • Player-Menü").setItems(entries) { _,i ->
             when(i) {
                 0 -> command("window.streamVaultToggle && window.streamVaultToggle()")
@@ -111,6 +171,8 @@ class TwitchPlayerActivity:Activity() {
                 }
                 5 -> load()
                 6 -> external(Uri.parse("https://www.twitch.tv/"+channel))
+                7 -> setPointer(true)
+                8 -> showChatWidthAfterMenu()
             }
         }.setNegativeButton("Schließen",null).create()
         menuOpen=true
@@ -132,10 +194,11 @@ class TwitchPlayerActivity:Activity() {
     private fun load() {
         status.text="Twitch-Player wird geladen …"
         if(!fullscreen) status.visibility=View.VISIBLE
-        web.loadUrl(page+"?channel="+Uri.encode(channel)+"&ui=app&v=063")
+        web.loadUrl(page+"?channel="+Uri.encode(channel)+"&ui=app&v=064")
     }
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
+        chatWidth=playerPrefs.getInt("chat_width",22).let { if(it in listOf(22,27,33)) it else 22 }
         channel=intent.getStringExtra("channel").orEmpty()
         if(!channel.matches(Regex("[A-Za-z0-9_]{1,25}"))) { finish(); return }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -185,6 +248,7 @@ class TwitchPlayerActivity:Activity() {
             webChromeClient=object:WebChromeClient() {
                 override fun onShowCustomView(v:View,c:CustomViewCallback) {
                     if(custom!=null) { c.onCustomViewHidden(); return }
+                    if(pointerMode) setPointer(false)
                     custom=v; callback=c; layout.visibility=View.GONE
                     root.addView(v,FrameLayout.LayoutParams(-1,-1))
                     v.requestFocus()
@@ -194,6 +258,32 @@ class TwitchPlayerActivity:Activity() {
         }
         layout.addView(web,LinearLayout.LayoutParams(-1,0,1f))
         root.addView(layout,FrameLayout.LayoutParams(-1,-1))
+        pointerLayer=object:View(this) {
+            private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+            override fun onDraw(canvas:Canvas) {
+                super.onDraw(canvas)
+                if(!pointerMode || web.width<2 || web.height<2) return
+                val wp=IntArray(2); val lp=IntArray(2)
+                web.getLocationInWindow(wp); getLocationInWindow(lp)
+                val x=(wp[0]-lp[0])+pointerX.coerceIn(0f,(web.width-1).toFloat())
+                val y=(wp[1]-lp[1])+pointerY.coerceIn(0f,(web.height-1).toFloat())
+                val size=Ui.dp(this@TwitchPlayerActivity,23).toFloat()
+                val path=Path().apply {
+                    moveTo(x,y); lineTo(x+size*0.20f,y+size)
+                    lineTo(x+size*0.43f,y+size*0.67f); lineTo(x+size*0.74f,y+size*0.91f)
+                    lineTo(x+size*0.90f,y+size*0.71f); lineTo(x+size*0.57f,y+size*0.45f)
+                    lineTo(x+size,y+size*0.31f); close()
+                }
+                paint.style=Paint.Style.FILL; paint.color=Color.WHITE; canvas.drawPath(path,paint)
+                paint.style=Paint.Style.STROKE; paint.color=Color.BLACK; paint.strokeWidth=Ui.dp(this@TwitchPlayerActivity,2).toFloat()
+                canvas.drawPath(path,paint)
+            }
+        }.apply {
+            isClickable=false; isFocusable=false
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility=View.GONE
+        }
+        root.addView(pointerLayer,FrameLayout.LayoutParams(-1,-1))
         setContentView(root)
         load()
         if(tv) menuButton.requestFocus() else web.requestFocus()
@@ -206,6 +296,24 @@ class TwitchPlayerActivity:Activity() {
         web.requestFocus()
     }
     override fun dispatchKeyEvent(event:KeyEvent):Boolean {
+        if(pointerMode && !menuOpen) {
+            val key=event.keyCode
+            if(key in intArrayOf(KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_DOWN,KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.KEYCODE_ENTER,KeyEvent.KEYCODE_BACK,KeyEvent.KEYCODE_MENU)) {
+                if(event.action==KeyEvent.ACTION_UP && (key==KeyEvent.KEYCODE_BACK || key==KeyEvent.KEYCODE_MENU)) { setPointer(false); return true }
+                if(event.action==KeyEvent.ACTION_DOWN) {
+                    when(key) {
+                        KeyEvent.KEYCODE_DPAD_UP -> movePointer(0f,-1f,event.repeatCount)
+                        KeyEvent.KEYCODE_DPAD_DOWN -> movePointer(0f,1f,event.repeatCount)
+                        KeyEvent.KEYCODE_DPAD_LEFT -> movePointer(-1f,0f,event.repeatCount)
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> movePointer(1f,0f,event.repeatCount)
+                        KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.KEYCODE_ENTER -> if(event.repeatCount==0) clickPointer()
+                        KeyEvent.KEYCODE_BACK,KeyEvent.KEYCODE_MENU -> Unit
+                    }
+                }
+                return true
+            }
+        }
         if(::web.isInitialized && !menuOpen && event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0) {
             when(event.keyCode) {
                 KeyEvent.KEYCODE_MENU -> { playerMenu(); return true }
@@ -219,9 +327,10 @@ class TwitchPlayerActivity:Activity() {
         return super.dispatchKeyEvent(event)
     }
     @Deprecated("Legacy back navigation")
-    override fun onBackPressed() { if(custom!=null) exitFullscreen() else if(fullscreen) setFullscreen(false) else finish() }
+    override fun onBackPressed() { if(pointerMode) setPointer(false) else if(custom!=null) exitFullscreen() else if(fullscreen) setFullscreen(false) else finish() }
     override fun onResume() { super.onResume(); if(::web.isInitialized) web.onResume() }
     override fun onPause() {
+        if(pointerMode) setPointer(false)
         if(::web.isInitialized) { web.evaluateJavascript("window.streamVaultPause && window.streamVaultPause()",null); web.onPause() }
         super.onPause()
     }

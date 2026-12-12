@@ -18,13 +18,14 @@ details{margin:8px;padding:8px;border-top:1px solid #303a47}
 textarea{width:100%;min-height:70px;color:white;background:#202733;border:1px solid #626b77}
 #stage{display:flex;width:100%;height:calc(100vh - 52px);min-height:300px;align-items:stretch}
 #stage #player{flex:1;min-width:400px;width:auto;height:100%}
-#chat{flex:0 0 29%;min-width:260px;max-width:420px;height:100%;border:0;border-left:2px solid #303a47}
+#chat{flex:0 0 var(--chat-width,22%);min-width:200px;max-width:420px;height:100%;border:0;border-left:2px solid #303a47}
+#stage.chat-open #player{align-self:center;aspect-ratio:16/9;height:auto;max-height:100%}
 #chat[hidden]{display:none}
 body.app{height:100vh;min-height:0;overflow:auto}
 body.app #stage{height:100vh}
 body.app footer,body.app details{display:none}
 @media(max-width:720px){#stage.chat-open{flex-direction:column;height:auto}
-#stage.chat-open #player{flex:none;height: max(300px,60vh);width:100%}
+#stage.chat-open #player{flex:none;height: max(300px,60vh);width:100%;aspect-ratio:auto}
 #stage.chat-open #chat{flex:none;width:100%;max-width:none;height:350px;border-left:0;border-top:2px solid #303a47}}
 </style>
 <script src="https://player.twitch.tv/js/embed/v1.js" defer></script>
@@ -68,6 +69,11 @@ window.streamVaultQualities=()=>{
 window.streamVaultQuality=(id)=>{
   if(!ready)return false;
   try{const q=window.streamVaultQualities();if(!q||!q.options.some(x=>x.id===id))return false;player.setQuality(id);return true}catch(e){return false}
+};
+window.streamVaultChatWidth=(percent)=>{
+  if(![22,27,33].includes(percent))return false;
+  document.getElementById("stage").style.setProperty("--chat-width",percent+"%");
+  return true;
 };
 window.streamVaultChat=(show)=>{
   if(!valid)return false;

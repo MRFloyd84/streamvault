@@ -1,3 +1,7 @@
+# Twitch 0.6.4
+
+Menü → Mauszeiger aktivieren: Pfeiltasten bewegen, OK klickt in der WebView (auch im offiziellen Chat), Zurück/Menü beendet den Modus. Cookie-Entscheidungen trifft ausschließlich der Nutzer. Menü → Chat-Breite: Schmal 22 %, Normal 27 %, Breit 33 %, abhängig von Mindest-/Maximalbreiten. Der Player bleibt möglichst in 16:9; schwarze Ränder können je nach Stream und Fenster bestehen. GitHub Pages muss den aktualisierten Stand veröffentlichen.
+
 # Twitch TV-Steuerung ab 0.6.3
 
 Mit der Fernbedienung Steuerkreuz oben oder Menü drücken. Native Menüoptionen: Play/Pause, Vollbild, Videoqualität, Chat, Ton an/aus, Neu laden und extern öffnen. OK im App-Vollbild öffnet das Menü. Zurück beendet zuerst Vollbild. Chat wird im Vollbild verborgen und danach wieder eingeblendet. Qualitätsstufen stammen aus Twitch getQualities(); nur angebotene Werte werden verwendet. Die offizielle Chat-Einbettung verwendet den tatsächlichen HTTPS-Parent. Helix-Anmeldung überträgt keine Tokens an den Embed; Chat lesen und gegebenenfalls separate Twitch-Anmeldung sind vom WebView und Twitch abhängig. Pages muss die aktualisierte Seite deployen. Keine neue Konfiguration nötig.
