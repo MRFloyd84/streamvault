@@ -1,3 +1,10 @@
+# StreamVault 0.6.1
+
+- Öffentliche StreamVault Twitch-Client-ID als Standard integriert; keine Eingabe per Fernbedienung nötig.
+- Direkter Button „Mit Twitch verbinden“ im Twitch-Bereich.
+- Eigene Client-ID und vorhandene Sitzungen bleiben erhalten. Keine Client Secrets oder Zugangstoken im Quellcode.
+- Wiedergabe und Update-Manager unverändert.
+
 # StreamVault 0.6.0
 
 - Separater Twitch-Bereich für Android und TV, Gerätecode-Anmeldung mit eigener Public Client-ID.

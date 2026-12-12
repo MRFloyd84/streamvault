@@ -18,6 +18,7 @@ class TwitchActivity:Activity() {
     private lateinit var list:ListView
     private lateinit var status:TextView
     private lateinit var account:TextView
+    private lateinit var connect:android.view.View
     private var generation=0
     private var busy=false
     private var authDialog:AlertDialog?=null
@@ -32,6 +33,8 @@ class TwitchActivity:Activity() {
         head.addView(Ui.action(this,"Konto") { settings() })
         root.addView(head)
         account=Ui.label(this,"",14f,Ui.muted); root.addView(account)
+        connect=Ui.action(this,"Mit Twitch verbinden") { login() }
+        root.addView(connect)
         val nav=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         nav.addView(Ui.action(this,"Gefolgt") { followed() },LinearLayout.LayoutParams(0,-2,1f))
         nav.addView(Ui.action(this,"Suche") { search() },LinearLayout.LayoutParams(0,-2,1f))
@@ -57,9 +60,12 @@ class TwitchActivity:Activity() {
         root.addView(list,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(root)
         state()
-        if(api.connected()) followed() else status.text="Konto verbinden oder einen Kanal direkt öffnen."
+        if(api.connected()) followed() else status.text="Mit Twitch verbinden oder einen Kanal direkt öffnen."
     }
-    private fun state() { account.text=if(api.connected()) "Twitch-Konto verbunden" else "Nicht angemeldet" }
+    private fun state() {
+        account.text=if(api.connected()) "Twitch-Konto verbunden" else "Nicht angemeldet"
+        connect.visibility=if(api.connected()) android.view.View.GONE else android.view.View.VISIBLE
+    }
     private fun <T> task(block:()->T,done:(T)->Unit) {
         if(busy) return
         busy=true

@@ -24,11 +24,12 @@ class TwitchApi(context:Context) {
         private val http=OkHttpClient.Builder().connectTimeout(12,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS)
             .callTimeout(30,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
         private const val scope="user:read:follows"
+        private const val defaultClientId="f5tm7zf377lc6ufbripc722vx9jht8"
         private const val keyAlias="streamvault.twitch.v1"
         private val lock=Any()
     }
     private val prefs=context.applicationContext.getSharedPreferences("twitch",Context.MODE_PRIVATE)
-    fun clientId()=prefs.getString("client","").orEmpty()
+    fun clientId()=prefs.getString("client",null).orEmpty().ifBlank { defaultClientId }
     fun configured()=clientId().matches(Regex("[A-Za-z0-9]{20,64}"))
     fun connected()=prefs.contains("session")
     fun configure(id:String)=synchronized(lock) {
