@@ -56,7 +56,8 @@ class TwitchActivity:Activity() {
                 }
             }
         }
-        list.setOnItemClickListener { _,_,i,_ -> options(channels[i].login) }
+        list.setOnItemClickListener { _,_,i,_ -> play(channels[i].login) }
+        list.setOnItemLongClickListener { _,_,i,_ -> options(channels[i].login); true }
         root.addView(list,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(root)
         state()
@@ -157,9 +158,12 @@ class TwitchActivity:Activity() {
                 if(name.matches(Regex("[A-Za-z0-9_]{1,25}"))) options(name) else status.text="Ungültiger Kanalname"
             }.setNeutralButton("Gronkh") { _,_ -> options("gronkh") }.setNegativeButton("Abbrechen",null).show()
     }
+    private fun play(login:String) {
+        startActivity(Intent(this,TwitchPlayerActivity::class.java).putExtra("channel",login))
+    }
     private fun options(login:String) {
-        AlertDialog.Builder(this).setTitle(login).setItems(arrayOf("Livestream in Twitch öffnen","Videos / VODs öffnen","Clips öffnen")) { _,i ->
-            external("https://www.twitch.tv/"+login+when(i) {1 -> "/videos"; 2 -> "/clips"; else -> ""})
+        AlertDialog.Builder(this).setTitle(login).setItems(arrayOf("Livestream in StreamVault","Videos / VODs öffnen","Clips öffnen","Extern auf Twitch öffnen")) { _,i ->
+            if(i==0) play(login) else external("https://www.twitch.tv/"+login+when(i) {1 -> "/videos"; 2 -> "/clips"; else -> ""})
         }.setNegativeButton("Schließen",null).show()
     }
     private fun external(url:String) {

@@ -1,3 +1,11 @@
+# StreamVault 0.6.2
+
+- In-App-Livestreams über offiziellen Twitch-Embed und HTTPS-Hostseite (GitHub Pages muss aktiviert werden).
+- Kanal direkt auswählen; lange drücken für externe VODs/Clips und Alternativen.
+- Play/Pause-Medientasten, Vollbild-Unterstützung, Rückkehr zur Kanalliste.
+- Twitch-Anmeldung und Gronkh.tv-Player unverändert.
+- Experimentell: WebView-Wiedergabe, Autoplay und TV-Fokus müssen auf Geräten getestet werden.
+
 # StreamVault 0.6.1
 
 - Öffentliche StreamVault Twitch-Client-ID als Standard integriert; keine Eingabe per Fernbedienung nötig.

@@ -1,3 +1,7 @@
+# Twitch-Player ab 0.6.2
+
+GitHub Settings → Pages → Build and deployment → Deploy from a branch → main → /docs → Save. Die Hostseite muss unter https://mrfloyd84.github.io/streamvault/twitch-player/ erreichbar sein. HTTPS aktivieren. Der offizielle Twitch-Player wird mit dem tatsächlichen parent-Hostname geladen. Es werden keine OAuth-Token an die Hostseite gesendet. Login, Abos und Werbung innerhalb des Players werden von Twitch kontrolliert; Helix-Anmeldung ist keine Player-Anmeldung. Kanäle per OK öffnen, lange drücken für externe Optionen. Player-Kompatibilität mit Android TV ist noch nicht bestätigt; bei Problemen steht die externe Twitch-Oberfläche zur Verfügung. VODs/Clips bleiben extern.
+
 # Twitch einrichten
 
 Ab Version 0.6.1 ist die öffentliche StreamVault-Client-ID bereits integriert. Twitch → Mit Twitch verbinden öffnen und den Gerätecode auf https://www.twitch.tv/activate eingeben. Die folgenden Schritte sind nur für eine alternative eigene Client-ID nötig.
