@@ -1,3 +1,13 @@
+# StreamVault 0.6.3 – Twitch TV controls
+
+- Native, fernbedienbare Buttons für Vollbild, Chat und Player-Menü.
+- Steuerkreuz oben oder Menü-Taste öffnet Player-Menü; OK im Vollbild ebenfalls. Zurück verlässt Vollbild.
+- Auswahl der tatsächlich verfügbaren Qualitätsstufen über die offizielle Twitch Player API, Play/Pause und Ton an/aus.
+- Optionaler offizieller Twitch-Chat rechts neben dem Video, im Vollbild ausgeblendet und danach wieder sichtbar.
+- Keine Überlagerung oder Veränderung der originalen Twitch-Bedienelemente; eigene App-Leiste außerhalb des Players.
+- Aktualisierte GitHub-Pages-Hostseite erforderlich; kein neues Pages-Setup nötig. Chat-Anmeldung separat von Helix; Schreibfunktion nicht zugesichert.
+- Gronkh.tv-Player und Update-Manager unverändert. Praktischer TV-Test ausstehend.
+
 # StreamVault 0.6.2
 
 - In-App-Livestreams über offiziellen Twitch-Embed und HTTPS-Hostseite (GitHub Pages muss aktiviert werden).

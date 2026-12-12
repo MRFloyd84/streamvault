@@ -1,3 +1,7 @@
+# Twitch TV-Steuerung ab 0.6.3
+
+Mit der Fernbedienung Steuerkreuz oben oder Menü drücken. Native Menüoptionen: Play/Pause, Vollbild, Videoqualität, Chat, Ton an/aus, Neu laden und extern öffnen. OK im App-Vollbild öffnet das Menü. Zurück beendet zuerst Vollbild. Chat wird im Vollbild verborgen und danach wieder eingeblendet. Qualitätsstufen stammen aus Twitch getQualities(); nur angebotene Werte werden verwendet. Die offizielle Chat-Einbettung verwendet den tatsächlichen HTTPS-Parent. Helix-Anmeldung überträgt keine Tokens an den Embed; Chat lesen und gegebenenfalls separate Twitch-Anmeldung sind vom WebView und Twitch abhängig. Pages muss die aktualisierte Seite deployen. Keine neue Konfiguration nötig.
+
 # Twitch-Player ab 0.6.2
 
 GitHub Settings → Pages → Build and deployment → Deploy from a branch → main → /docs → Save. Die Hostseite muss unter https://mrfloyd84.github.io/streamvault/twitch-player/ erreichbar sein. HTTPS aktivieren. Der offizielle Twitch-Player wird mit dem tatsächlichen parent-Hostname geladen. Es werden keine OAuth-Token an die Hostseite gesendet. Login, Abos und Werbung innerhalb des Players werden von Twitch kontrolliert; Helix-Anmeldung ist keine Player-Anmeldung. Kanäle per OK öffnen, lange drücken für externe Optionen. Player-Kompatibilität mit Android TV ist noch nicht bestätigt; bei Problemen steht die externe Twitch-Oberfläche zur Verfügung. VODs/Clips bleiben extern.
