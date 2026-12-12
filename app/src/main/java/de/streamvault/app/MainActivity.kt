@@ -38,6 +38,10 @@ class MainActivity : Activity() {
     private var hasNext=true
     private var failed=false
     private var generation=0
+    private var archiveFilter=ArchiveFilter()
+    private var scannedPages=0
+    private var undated=0
+    private lateinit var filterButton:TextView
     private val tabs=listOf("Archiv","Weiter","Favoriten","Verlauf")
     private fun dp(n:Int)=Ui.dp(this,n)
     private fun text(v:String,size:Float,c:Int=Color.WHITE,b:Boolean=false)=Ui.label(this,v,size,c,b)
@@ -69,6 +73,8 @@ class MainActivity : Activity() {
         val section=row()
         status=text("Neueste Streams",15f,Ui.muted,true)
         section.addView(status,LinearLayout.LayoutParams(0,-2,1f))
+        filterButton=Ui.action(this,"Filter") { ArchiveBrowser.dialog(this,archiveFilter) { f -> archiveFilter=f; load(true) } }
+        section.addView(filterButton)
         section.addView(Ui.action(this,"↻") { if(tab==0) { query=""; search.setText(""); load(true) } else refresh() }.apply { contentDescription="Aktualisieren" })
         root.addView(section)
         list=ListView(this).apply { divider=null; dividerHeight=dp(10); isVerticalScrollBarEnabled=false; clipToPadding=false; setPadding(0,dp(8),0,dp(10)); descendantFocusability=ViewGroup.FOCUS_AFTER_DESCENDANTS }
@@ -84,7 +90,7 @@ class MainActivity : Activity() {
         list.setOnScrollListener(object:AbsListView.OnScrollListener {
             override fun onScrollStateChanged(v:AbsListView?,s:Int) {}
             override fun onScroll(v:AbsListView?,first:Int,count:Int,total:Int) {
-                if(tab==0 && !loading && !failed && hasNext && visible.isNotEmpty() && count>0 && first+count>=total-2)
+                if(tab==0 && !loading && !failed && !archiveFilter.filtered && hasNext && visible.isNotEmpty() && count>0 && first+count>=total-2)
                     list.post { if(tab==0 && !loading && !failed && hasNext) load(false) }
             }
         })
@@ -104,6 +110,8 @@ class MainActivity : Activity() {
         }
     }
     private fun refresh() {
+        filterButton.visibility=if(tab==0) View.VISIBLE else View.GONE
+        filterButton.text=if(archiveFilter.filtered || archiveFilter.oldest) "Filter • aktiv" else "Filter"
         visible.clear()
         visible.addAll(when(tab) {
             1 -> library.all().filter { library.position(it.video.id)>0 }.map { it.video }
@@ -113,12 +121,12 @@ class MainActivity : Activity() {
         })
         searchBar.visibility=if(tab==0) View.VISIBLE else View.GONE
         footer.visibility=if(tab==0 && (hasNext || loading)) View.VISIBLE else View.GONE
-        footer.text=when { loading -> "Lade weitere Streams …"; failed -> "Erneut versuchen"; else -> "Weitere Videos" }
+        footer.text=when { loading -> "Lade weitere Streams …"; failed -> "Erneut versuchen"; else -> if(archiveFilter.filtered) "Weitere Archivseiten durchsuchen" else "Weitere Videos" }
         footer.isEnabled=!loading
         status.text=when {
-            tab==0 && loading -> "Archiv wird geladen …"
+            tab==0 && loading -> "Archiv wird durchsucht …"
             tab==0 && failed -> "Archiv nicht erreichbar • erneut versuchen"
-            tab==0 -> (if(query.isBlank()) "Neueste Streams" else "Suche: "+query)+"  •  "+visible.size
+            tab==0 -> (if(query.isBlank()) archiveFilter.label() else "Suche: "+query+" • "+archiveFilter.label())+" • "+visible.size+" Treffer"+(if(archiveFilter.filtered) " • "+scannedPages+" Seiten"+(if(undated>0 && (archiveFilter.year!=0 || archiveFilter.month!=0)) " • "+undated+" ohne Datum" else "")+(if(!hasNext) " • Ende" else " • Weitere möglich") else "")
             visible.isEmpty() -> tabs[tab]+" • Noch keine Videos"
             else -> tabs[tab]+"  •  "+visible.size
         }
@@ -132,19 +140,18 @@ class MainActivity : Activity() {
     }
     private fun load(reset:Boolean) {
         if(!reset && (loading || !hasNext)) return
-        if(reset) { generation++; archive.clear(); page=1; hasNext=true; list.setSelection(0) }
-        val token=generation; val requested=page; val term=query
+        if(reset) { generation++; archive.clear(); page=1; hasNext=true; scannedPages=0; undated=0; list.setSelection(0) }
+        val token=generation; val requested=page; val term=query; val filter=archiveFilter
         loading=true; failed=false; refresh()
         worker.execute {
-            val result=runCatching { GronkhApi.archive(term,requested) }
+            val result=runCatching { ArchiveBrowser.load(term,requested,filter) { library.position(it) } }
             runOnUiThread {
                 if(isDestroyed || token!=generation) return@runOnUiThread
                 loading=false
                 result.onSuccess { data ->
-                    val before=archive.size
                     data.videos.forEach { archive[it.id]=it; library.remember(it) }
-                    hasNext=data.hasNext && archive.size>before
-                    page=requested+1
+                    hasNext=data.hasNext
+                    page=data.nextPage; scannedPages+=data.scanned; undated+=data.undated
                 }.onFailure { error ->
                     failed=true
                     if(tab==0) Toast.makeText(this,error.message ?: "Netzwerkfehler",Toast.LENGTH_LONG).show()
@@ -180,7 +187,7 @@ class MainActivity : Activity() {
         val bottom=row()
         val mins=v.seconds/60
         val duration=if(mins>0) (mins/60).toString()+" h "+(mins%60)+" min" else "Video"
-        bottom.addView(text(duration+if(pos>0) "  •  "+(pos/60000)+" min gesehen" else "",12f,Ui.muted),LinearLayout.LayoutParams(0,-2,1f))
+        bottom.addView(text(listOf(duration,v.archiveDate).filter { it.isNotBlank() }.joinToString(" • ")+if(pos>0) "  •  "+(pos/60000)+" min gesehen" else "",12f,Ui.muted),LinearLayout.LayoutParams(0,-2,1f))
         val fav=library.find(v.id)?.favorite==true
         bottom.addView(Ui.action(this,if(fav) "★" else "☆") {
             val on=library.favorite(v); refresh()
@@ -223,12 +230,12 @@ class MainActivity : Activity() {
     }
     private fun settings() {
         val options=arrayOf("App-Updates prüfen","Bibliothek sichern (JSON)","Bibliothek wiederherstellen (JSON)","Über StreamVault")
-        AlertDialog.Builder(this).setTitle("StreamVault 0.6.4").setItems(options) { _,which ->
+        AlertDialog.Builder(this).setTitle("StreamVault 0.7.0").setItems(options) { _,which ->
             when(which) {
                 0 -> updater.check()
                 1 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"streamvault-backup.json"),101)
                 2 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),102)
-                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 0.6.4\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
+                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 0.7.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
             }
         }.show()
     }

@@ -18,12 +18,12 @@ class WatchTools(private val context:Context) {
     private val lock=Companion
     companion object {
         fun encode(v:Video)=JSONObject().put("id",v.id).put("title",v.title).put("thumbnail",v.thumbnail)
-            .put("playlist",v.playlist).put("seconds",v.seconds).put("game",v.game)
+            .put("playlist",v.playlist).put("seconds",v.seconds).put("game",v.game).put("archiveDate",v.archiveDate)
         fun decode(j:JSONObject)=Video(j.getString("id"),j.getString("title"),j.optString("thumbnail"),
-            j.getString("playlist"),j.optLong("seconds"),j.optString("game"))
+            j.getString("playlist"),j.optLong("seconds"),j.optString("game"),j.optString("archiveDate"))
         fun intent(context:Context,v:Video)=Intent(context,PlayerActivity::class.java).putExtra("id",v.id)
             .putExtra("title",v.title).putExtra("thumbnail",v.thumbnail).putExtra("playlist",v.playlist)
-            .putExtra("seconds",v.seconds).putExtra("game",v.game)
+            .putExtra("seconds",v.seconds).putExtra("game",v.game).putExtra("archiveDate",v.archiveDate)
     }
     fun queue():List<Video> = synchronized(lock) {
         runCatching {

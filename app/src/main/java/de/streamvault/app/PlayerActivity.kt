@@ -68,7 +68,7 @@ class PlayerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         id=intent.getStringExtra("id").orEmpty()
-        video=Video(id,intent.getStringExtra("title").orEmpty(),intent.getStringExtra("thumbnail").orEmpty(),intent.getStringExtra("playlist").orEmpty(),intent.getLongExtra("seconds",0L),intent.getStringExtra("game").orEmpty())
+        video=Video(id,intent.getStringExtra("title").orEmpty(),intent.getStringExtra("thumbnail").orEmpty(),intent.getStringExtra("playlist").orEmpty(),intent.getLongExtra("seconds",0L),intent.getStringExtra("game").orEmpty(),intent.getStringExtra("archiveDate").orEmpty())
         speed=savedInstanceState?.getFloat("speed",1f) ?: 1f
         quality=savedInstanceState?.getInt("quality",Int.MAX_VALUE) ?: Int.MAX_VALUE
         sleepAt=savedInstanceState?.getLong("sleep",0L) ?: 0L

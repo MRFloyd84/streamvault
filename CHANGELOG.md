@@ -1,3 +1,11 @@
+# StreamVault 0.7.0 – Archivfilter
+
+- Kombinierbare Filter für Archivjahr, Monat, Videolänge und gespeicherten Fortschritt, dazu neueste/älteste zuerst.
+- Archivdatum auf Videokarten (created_at des Anbieters; nicht garantiert ursprüngliches Streamdatum).
+- Filter durchsucht bis zu acht API-Seiten je Ladevorgang; weitere Seiten über Weitere/Weitersuchen. Keine Aussage über das gesamte Archiv, solange weitere Seiten verfügbar sind. Undatierte Einträge werden bei Datumsfilter ausgeschlossen und gezählt.
+- Keine bestätigten serverseitigen Datumsparameter; Sortierung asc und reale Datumsmetadaten müssen im Gerätetest bestätigt werden.
+- Twitch und Gronkh-Wiedergabe-Engine unverändert.
+
 # StreamVault 0.6.4 – Chat und Mauszeiger
 
 - Virtueller Mauszeiger für Twitch-WebView: Steuerkreuz bewegt, OK klickt, Zurück/Menü beendet den Modus. Keine automatischen Cookie-Entscheidungen.

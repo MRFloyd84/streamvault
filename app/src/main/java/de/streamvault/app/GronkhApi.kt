@@ -9,7 +9,7 @@ import java.io.IOException
 import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
 
-data class Video(val id: String, val title: String, val thumbnail: String, val playlist: String, val seconds: Long, val game: String = "")
+data class Video(val id: String, val title: String, val thumbnail: String, val playlist: String, val seconds: Long, val game: String = "", val archiveDate: String = "")
 data class VideoPage(val videos: List<Video>, val hasNext: Boolean)
 
 object GronkhApi {
@@ -50,10 +50,10 @@ object GronkhApi {
         return if (url.isHttps) url.toString() else ""
     }
     private fun JSONObject.text(key: String) = if (isNull(key)) "" else optString(key, "")
-    fun archive(query: String, page: Int): VideoPage {
+    fun archive(query: String, page: Int, oldest:Boolean=false): VideoPage {
         session()
         val path = if (query.isBlank()) "videos/search/stream" else "videos/search"
-        val payload = JSONObject().put("order","uploaded").put("dir","desc").put("page",page)
+        val payload = JSONObject().put("order","uploaded").put("dir",if(oldest) "asc" else "desc").put("page",page)
         if (query.isNotBlank()) payload.put("query",query)
         val url = (base + path).toHttpUrlOrNull()!!
         val req = Request.Builder().url(url).header("Accept","application/json")
@@ -75,7 +75,7 @@ object GronkhApi {
             val title = item.text("title").ifBlank { "Stream " + item.text("episode") }
             val image = safeUrl(urls?.text("thumbnail").orEmpty().ifBlank { item.text("preview_url") })
             val playlist = safeUrl(urls?.text("playlist").orEmpty().ifBlank { base + "videos/" + id + "/playlist" })
-            Video(id,title,image,playlist,item.optLong("video_length",item.optJSONObject("meta")?.optLong("duration") ?: 0),item.optJSONObject("category")?.text("title").orEmpty().ifBlank { item.optJSONObject("game")?.text("name").orEmpty() })
+            Video(id,title,image,playlist,item.optLong("video_length",item.optJSONObject("meta")?.optLong("duration") ?: 0),item.optJSONObject("category")?.text("title").orEmpty().ifBlank { item.optJSONObject("game")?.text("name").orEmpty() },runCatching { java.time.LocalDate.parse(item.text("created_at").take(10)).toString() }.getOrDefault(""))
         }
         val meta = root.optJSONObject("meta")
         return VideoPage(results, meta?.let { it.optInt("current_page",page) < it.optInt("last_page",page) } ?: (items.length() >= 20))

@@ -39,6 +39,10 @@ class TvActivity : Activity() {
     private var hasNext=true
     private var failed=false
     private var generation=0
+    private var archiveFilter=ArchiveFilter()
+    private var scannedPages=0
+    private var undated=0
+    private lateinit var filterButton:TextView
     private val tabs=listOf("Archiv","Weiterschauen","Favoriten","Verlauf")
     private fun dp(n:Int)=Ui.dp(this,n)
     private fun row()=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
@@ -75,10 +79,12 @@ class TvActivity : Activity() {
         val section=row()
         status=label("Archiv wird geladen …",16f,Ui.muted,true)
         section.addView(status,LinearLayout.LayoutParams(0,-2,1f))
+        filterButton=button("Filter") { ArchiveBrowser.dialog(this,archiveFilter) { f -> archiveFilter=f; selectedId=null; load(true) } }
+        section.addView(filterButton,LinearLayout.LayoutParams(dp(132),dp(44)))
         options=button("Video-Optionen") { selectedVideo()?.let { videoOptions(it) } ?: Toast.makeText(this,"Zuerst ein Video auswählen.",Toast.LENGTH_SHORT).show() }
         section.addView(options,LinearLayout.LayoutParams(dp(152),dp(44)))
         more=button("Weitere") { if(tab==0 && !loading && hasNext) load(false) else if(tab==0 && !loading) load(true) }
-        section.addView(more,LinearLayout.LayoutParams(dp(115),dp(44)).apply { leftMargin=dp(8) })
+        section.addView(more,LinearLayout.LayoutParams(dp(140),dp(44)).apply { leftMargin=dp(8) })
         root.addView(section)
         grid=GridView(this).apply {
             numColumns=if(resources.configuration.screenWidthDp>=960) 4 else 3
@@ -110,7 +116,7 @@ class TvActivity : Activity() {
         grid.setOnScrollListener(object:AbsListView.OnScrollListener {
             override fun onScrollStateChanged(v:AbsListView?,s:Int) {}
             override fun onScroll(v:AbsListView?,first:Int,count:Int,total:Int) {
-                if(grid.hasFocus() && tab==0 && !loading && !failed && hasNext && total>0 && count>0 && first+count>=total-4)
+                if(grid.hasFocus() && tab==0 && !loading && !failed && !archiveFilter.filtered && hasNext && total>0 && count>0 && first+count>=total-4)
                     grid.post { if(tab==0 && !loading && !failed && hasNext) load(false) }
             }
         })
@@ -131,6 +137,8 @@ class TvActivity : Activity() {
         }
     }
     private fun refresh() {
+        filterButton.visibility=if(tab==0) View.VISIBLE else View.GONE
+        filterButton.text=if(archiveFilter.filtered || archiveFilter.oldest) "Filter • aktiv" else "Filter"
         val keep=selectedId
         visible.clear()
         visible.addAll(when(tab) {
@@ -141,13 +149,13 @@ class TvActivity : Activity() {
         })
         status.text=when {
             tab==0 && failed -> "Archiv nicht erreichbar"
-            tab==0 && loading -> "Archiv wird geladen …"
-            tab==0 -> (if(query.isBlank()) "Neueste Streams" else "Suche: "+query)+"  •  "+visible.size
+            tab==0 && loading -> "Archiv wird durchsucht …"
+            tab==0 -> (if(query.isBlank()) archiveFilter.label() else "Suche: "+query+" • "+archiveFilter.label())+" • "+visible.size+" Treffer"+(if(archiveFilter.filtered) " • "+scannedPages+" Seiten"+(if(undated>0 && (archiveFilter.year!=0 || archiveFilter.month!=0)) " • "+undated+" ohne Datum" else "")+(if(!hasNext) " • Ende" else " • Weitere möglich") else "")
             visible.isEmpty() -> tabs[tab]+"  •  Noch keine Videos"
             else -> tabs[tab]+"  •  "+visible.size
         }
         more.visibility=if(tab==0) View.VISIBLE else View.GONE
-        more.text=when { loading -> "Lade …"; failed -> "Erneut"; hasNext -> "Weitere"; else -> "Aktualisieren" }
+        more.text=when { loading -> "Lade …"; failed -> "Erneut"; hasNext -> if(archiveFilter.filtered) "Weitersuchen" else "Weitere"; else -> "Aktualisieren" }
         more.isEnabled=!loading
         options.isEnabled=visible.isNotEmpty()
         adapter.notifyDataSetChanged()
@@ -156,19 +164,18 @@ class TvActivity : Activity() {
     }
     private fun load(reset:Boolean) {
         if(!reset && (loading || !hasNext)) return
-        if(reset) { generation++; archive.clear(); page=1; hasNext=true }
-        val token=generation; val requested=page; val term=query
+        if(reset) { generation++; archive.clear(); page=1; hasNext=true; scannedPages=0; undated=0 }
+        val token=generation; val requested=page; val term=query; val filter=archiveFilter
         loading=true; failed=false; refresh()
         worker.execute {
-            val result=runCatching { GronkhApi.archive(term,requested) }
+            val result=runCatching { ArchiveBrowser.load(term,requested,filter) { library.position(it) } }
             runOnUiThread {
                 if(isDestroyed || token!=generation) return@runOnUiThread
                 loading=false
                 result.onSuccess { data ->
-                    val before=archive.size
                     data.videos.forEach { archive[it.id]=it; library.remember(it) }
-                    hasNext=data.hasNext && archive.size>before
-                    page=requested+1
+                    hasNext=data.hasNext
+                    page=data.nextPage; scannedPages+=data.scanned; undated+=data.undated
                 }.onFailure { error ->
                     failed=true
                     if(tab==0) Toast.makeText(this,error.message ?: "Netzwerkfehler",Toast.LENGTH_LONG).show()
@@ -193,7 +200,7 @@ class TvActivity : Activity() {
         val mins=v.seconds/60
         val meta=if(mins>0) (mins/60).toString()+" h "+(mins%60)+" min" else "Video"
         val fav=if(library.find(v.id)?.favorite==true) "  ★" else ""
-        card.addView(label(meta+fav+if(pos>0) "  •  Weiter" else "",12f,Ui.gold))
+        card.addView(label(listOf(meta,v.archiveDate).filter { it.isNotBlank() }.joinToString(" • ")+fav+if(pos>0) "  •  Weiter" else "",12f,Ui.gold))
         val bar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply {
             max=1000; progress=if(v.seconds>0) ((pos.toDouble()/1000/v.seconds)*1000).toInt().coerceIn(0,1000) else 0
             progressTintList=ColorStateList.valueOf(Ui.gold); visibility=if(pos>0) View.VISIBLE else View.INVISIBLE
@@ -255,7 +262,7 @@ class TvActivity : Activity() {
         BackupTools.result(this,requestCode,resultCode,data) { refresh() }
     }
     private fun info() {
-        AlertDialog.Builder(this).setTitle("StreamVault TV 0.6.4")
+        AlertDialog.Builder(this).setTitle("StreamVault TV 0.7.0")
             .setMessage("Inoffizieller Gronkh.tv-Client\n\nOK: Video starten\nOK halten: Favoriten\nIm Player: Steuerkreuz oben oder Menü für Kapitel, Qualität, Tempo und Timer.\n\nVerlauf und Favoriten werden auf diesem Gerät gespeichert. Updates: signierte GitHub Releases.")
             .setPositiveButton("OK",null).setNeutralButton("Updates prüfen") { _,_ -> updater.check() }.show()
     }

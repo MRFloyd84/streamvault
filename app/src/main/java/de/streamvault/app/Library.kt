@@ -10,11 +10,11 @@ class Library(context: Context) {
     private val progress = context.getSharedPreferences("progress", Context.MODE_PRIVATE)
     private fun encode(v: Video, last: Long, favorite: Boolean) = JSONObject()
         .put("id",v.id).put("title",v.title).put("thumbnail",v.thumbnail)
-        .put("playlist",v.playlist).put("seconds",v.seconds).put("game",v.game).put("last",last).put("favorite",favorite)
+        .put("playlist",v.playlist).put("seconds",v.seconds).put("game",v.game).put("archiveDate",v.archiveDate.ifBlank { find(v.id)?.video?.archiveDate.orEmpty() }).put("last",last).put("favorite",favorite)
     private fun decode(raw: String): SavedVideo? = runCatching {
         val j=JSONObject(raw)
         SavedVideo(Video(j.getString("id"),j.getString("title"),j.optString("thumbnail"),
-            j.getString("playlist"),j.optLong("seconds"),j.optString("game")),j.optLong("last"),j.optBoolean("favorite"))
+            j.getString("playlist"),j.optLong("seconds"),j.optString("game"),j.optString("archiveDate")),j.optLong("last"),j.optBoolean("favorite"))
     }.getOrNull()
     fun find(id: String): SavedVideo? = catalog.getString(id,null)?.let { decode(it) }
     fun position(id: String): Long = progress.getLong(id,0)
