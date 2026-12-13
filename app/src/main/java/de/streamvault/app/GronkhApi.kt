@@ -16,6 +16,9 @@ object GronkhApi {
     private const val base = "https://backend.gronkh.tv/v3/"
     private val jar = object : CookieJar {
         private val cookies = mutableListOf<Cookie>()
+        @Synchronized fun clearSession(url:HttpUrl,csrfUrl:HttpUrl) {
+            cookies.removeAll { it.matches(url) || it.matches(csrfUrl) }
+        }
         @Synchronized override fun saveFromResponse(url: HttpUrl, incoming: List<Cookie>) {
             incoming.forEach { c ->
                 cookies.removeAll { it.name == c.name && it.domain == c.domain && it.path == c.path }
@@ -38,12 +41,38 @@ object GronkhApi {
             chain.proceed(request)
         }.build()
     private var initialized = false
-    @Synchronized private fun session() {
-        if (initialized) return
-        client.newCall(Request.Builder().url(base + "csrf-cookie").build()).execute().use {
-            if (!it.isSuccessful) throw IOException("Sitzung: HTTP ${it.code}")
+    private val csrfUrl = (base + "csrf-cookie").toHttpUrlOrNull()!!
+    private fun xsrf(url:HttpUrl):Cookie? = jar.loadForRequest(url)
+        .filter { it.name == "XSRF-TOKEN" && it.value.isNotBlank() }
+        .maxByOrNull { it.path.length }
+    private fun session(url:HttpUrl, force:Boolean=false) {
+        if (!force && initialized && xsrf(url)!=null) return
+        initialized = false
+        jar.clearSession(url,csrfUrl)
+        client.newCall(Request.Builder().url(csrfUrl).header("Accept","application/json")
+            .header("Cache-Control","no-cache").build()).execute().use {
+            if (!it.isSuccessful) throw IOException("Archiv-Sitzung: HTTP "+it.code)
         }
+        if(xsrf(url)==null) throw IOException("Archiv-Sitzung: Kein gültiges CSRF-Cookie erhalten.")
         initialized = true
+    }
+    // Serialize bootstrap and archive POST; avoid concurrent token refreshes.
+    @Synchronized private fun archiveRequest(url:HttpUrl,payload:JSONObject):JSONObject {
+        for(attempt in 0..1) {
+            session(url,force=attempt==1)
+            val cookie=xsrf(url) ?: throw IOException("Archiv-Sitzung: CSRF-Cookie fehlt.")
+            val req=Request.Builder().url(url).header("Accept","application/json")
+                .header("X-XSRF-TOKEN",URLDecoder.decode(cookie.value.replace("+","%2B"),"UTF-8"))
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            client.newCall(req.build()).execute().use { response ->
+                if(response.isSuccessful)
+                    return JSONObject(response.body?.string() ?: throw IOException("Leere Antwort"))
+                if(response.code!=419) throw IOException("Archiv: HTTP "+response.code)
+                initialized=false
+                if(attempt==1) throw IOException("Archiv-Sitzung abgelehnt (HTTP 419) trotz Erneuerung. Bitte später erneut versuchen.")
+            }
+        }
+        throw IOException("Archiv-Sitzung konnte nicht erneuert werden.")
     }
     private fun safeUrl(value: String): String {
         val url = value.toHttpUrlOrNull() ?: return ""
@@ -51,20 +80,11 @@ object GronkhApi {
     }
     private fun JSONObject.text(key: String) = if (isNull(key)) "" else optString(key, "")
     fun archive(query: String, page: Int, oldest:Boolean=false): VideoPage {
-        session()
         val path = if (query.isBlank()) "videos/search/stream" else "videos/search"
         val payload = JSONObject().put("order","uploaded").put("dir",if(oldest) "asc" else "desc").put("page",page)
         if (query.isNotBlank()) payload.put("query",query)
         val url = (base + path).toHttpUrlOrNull()!!
-        val req = Request.Builder().url(url).header("Accept","application/json")
-            .post(payload.toString().toRequestBody("application/json".toMediaType()))
-        jar.loadForRequest(url).firstOrNull { it.name == "XSRF-TOKEN" }?.let {
-            req.header("X-XSRF-TOKEN", URLDecoder.decode(it.value.replace("+","%2B"), "UTF-8"))
-        }
-        val root = client.newCall(req.build()).execute().use {
-            if (!it.isSuccessful) throw IOException("Archiv: HTTP ${it.code}")
-            JSONObject(it.body?.string() ?: throw IOException("Leere Antwort"))
-        }
+        val root = archiveRequest(url,payload)
         val items = root.optJSONArray("data") ?: root.optJSONObject("results")?.optJSONArray("videos")
             ?: root.optJSONObject("discovery")?.optJSONArray("videos") ?: throw IOException("Unbekanntes Archivformat")
         val results = (0 until items.length()).mapNotNull { i ->

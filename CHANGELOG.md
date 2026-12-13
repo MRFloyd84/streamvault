@@ -1,3 +1,11 @@
+# StreamVault 0.7.1 – Archiv-Sitzung Hotfix
+
+- Erneuert abgelaufene oder fehlende CSRF-Cookies bei Archivabfragen.
+- HTTP 419 löst eine neue anonyme Sitzung und höchstens einen Wiederholungsversuch derselben Archivseite aus.
+- Synchronisiert Sitzungsaufbau und Archiv-POST; keine Token in Protokollen.
+- Aussagekräftige Meldung, wenn der Anbieter die erneuerte Sitzung ablehnt.
+- Archivfilter, Twitch, Bibliothek und Wiedergabe-Engine unverändert. Praktischer API-Test ausstehend.
+
 # StreamVault 0.7.0 – Archivfilter
 
 - Kombinierbare Filter für Archivjahr, Monat, Videolänge und gespeicherten Fortschritt, dazu neueste/älteste zuerst.
