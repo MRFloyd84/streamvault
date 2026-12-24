@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>StreamVault – Twitch Player</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#0d121a;color:#e8eaf0;font:15px system-ui,sans-serif}
+body{display:flex;flex-direction:column;min-height:100vh}
+#player{width:100%;height:calc(100vh - 52px);min-height:300px;min-width:400px;background:#000}
+#player iframe{display:block;width:100%;height:100%;border:0}
+footer{padding:8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+button,a{font:inherit;color:#e4c080;background:#202733;border:1px solid #626b77;border-radius:6px;padding:8px;text-decoration:none}
+button:focus,a:focus{outline:3px solid #e4c080}
+#message{flex:1}
+details{margin:8px;padding:8px;border-top:1px solid #303a47}
+textarea{width:100%;min-height:70px;color:white;background:#202733;border:1px solid #626b77}
+#stage{display:flex;width:100%;height:calc(100vh - 52px);min-height:300px;align-items:stretch}
+#stage #player{flex:1;min-width:400px;width:auto;height:100%}
+#chat{flex:0 0 var(--chat-width,22%);min-width:200px;max-width:420px;height:100%;border:0;border-left:2px solid #303a47}
+#stage.chat-open #player{align-self:center;aspect-ratio:16/9;height:auto;max-height:100%}
+#chat[hidden]{display:none}
+body.app{height:100vh;min-height:0;overflow:auto}
+body.app #stage{height:100vh}
+body.app footer,body.app details{display:none}
+@media(max-width:720px){#stage.chat-open{flex-direction:column;height:auto}
+#stage.chat-open #player{flex:none;height: max(300px,60vh);width:100%;aspect-ratio:auto}
+#stage.chat-open #chat{flex:none;width:100%;max-width:none;height:350px;border-left:0;border-top:2px solid #303a47}}
+</style>
+<script src="https://embed.twitch.tv/embed/v1.js" defer></script>
+</head>
+<body>
+<div id="stage"><div id="player"></div><iframe id="chat" title="Twitch Live-Chat" hidden></iframe></div>
+<footer>
+<span id="message" role="status">Twitch-Player wird geladen …</span>
+<button id="play" disabled>Play / Pause</button>
+<button id="chatButton">Chat</button>
+<a id="official" target="_blank" rel="noopener noreferrer" href="https://www.twitch.tv/">Twitch öffnen</a>
+</footer>
+<details>
+<summary>StreamVault – private Sitzungsnotizen</summary>
+<p>Notizen bleiben ausschließlich in diesem Browser auf diesem Gerät. Sie werden nicht an Twitch oder StreamVault übertragen.</p>
+<textarea id="notes" aria-label="Private Sitzungsnotizen" maxlength="4000"></textarea>
+<button id="clear">Notizen löschen</button>
+</details>
+<script>
+"use strict";
+const params=new URLSearchParams(location.search);
+const channel=params.get("channel")||"";
+if(params.get("ui")==="app")document.body.classList.add("app");
+const message=document.getElementById("message");
+const play=document.getElementById("play");
+const valid=/^[a-zA-Z0-9_]{1,25}$/.test(channel);
+let embed=null,player=null,ready=false;
+const pause=()=>{if(ready)try{player.pause()}catch(e){}};
+const toggle=()=>{if(ready)try{if(player.isPaused())player.play();else player.pause()}catch(e){}};
+window.streamVaultPause=pause;
+window.streamVaultToggle=toggle;
+window.streamVaultPlay=()=>{if(!ready)return false;try{player.play();return true}catch(e){return false}};
+window.streamVaultMute=()=>{if(!ready)return null;try{const muted=!player.getMuted();player.setMuted(muted);return muted}catch(e){return null}};
+window.streamVaultQualities=()=>{
+  if(!ready)return null;
+  try{
+    const options=(player.getQualities()||[]).map(q=>typeof q==="string"?{id:q,label:q}:{id:q.group||q.id||q.name,label:q.name||q.group||q.id}).filter(q=>typeof q.id==="string"&&q.id.length>0);
+    return {options:options,current:player.getQuality()};
+  }catch(e){return null}
+};
+window.streamVaultQuality=(id)=>{
+  if(!ready)return false;
+  try{const q=window.streamVaultQualities();if(!q||!q.options.some(x=>x.id===id))return false;player.setQuality(id);return true}catch(e){return false}
+};
+window.streamVaultChatWidth=(percent)=>{
+  if(![22,27,33].includes(percent))return false;
+  document.getElementById("stage").style.setProperty("--chat-width",percent+"%");
+  return true;
+};
+window.streamVaultChat=(show)=>{
+  if(!valid)return false;
+  const chat=document.getElementById("chat");
+  if(show && !chat.hasAttribute("src"))chat.src="https://www.twitch.tv/embed/"+encodeURIComponent(channel)+"/chat?parent="+encodeURIComponent(location.hostname)+"&darkpopout";
+  chat.hidden=!show;
+  document.getElementById("stage").classList.toggle("chat-open",show);
+  document.getElementById("chatButton").textContent=show?"Chat aus":"Chat an";
+  return true;
+};
+document.getElementById("chatButton").addEventListener("click",()=>window.streamVaultChat(document.getElementById("chat").hidden));
+play.addEventListener("click",toggle);
+document.addEventListener("keydown",e=>{if(e.code==="MediaPlayPause"){e.preventDefault();toggle()}});
+if(valid){
+  document.getElementById("official").href="https://www.twitch.tv/"+channel;
+  const key="streamvault.note."+channel.toLowerCase(),notes=document.getElementById("notes");
+  try{notes.value=localStorage.getItem(key)||""}catch(e){}
+  notes.addEventListener("input",()=>{try{localStorage.setItem(key,notes.value)}catch(e){}});
+  document.getElementById("clear").addEventListener("click",()=>{notes.value="";try{localStorage.removeItem(key)}catch(e){}});
+}
+window.addEventListener("DOMContentLoaded",()=>{
+  if(!valid){message.textContent="Ungültiger Kanalname.";return}
+  if(!window.Twitch||!Twitch.Embed){message.textContent="Twitch konnte nicht geladen werden.";return}
+  try{
+    embed=new Twitch.Embed("player",{width:"100%",height:"100%",channel:channel,layout:"video",theme:"dark",autoplay:true,muted:false,parent:[location.hostname]});
+    embed.addEventListener(Twitch.Embed.VIDEO_READY,()=>{
+      player=embed.getPlayer();
+      ready=!!player;
+      if(!ready){message.textContent="Twitch-Player noch nicht verfügbar.";return}
+      play.disabled=false;
+      message.textContent=channel+" • Twitch-Player bereit";
+      // The official Embed owns playback and viewer authentication. Do not pass credentials or API tokens.
+      if(window.Twitch.Player && typeof player.addEventListener==="function"){
+        const types=Twitch.Player;
+        for(const [event,label] of [[types.ONLINE,"LIVE"],[types.OFFLINE,"Offline"],[types.PLAYING,"Wiedergabe"],[types.PLAYBACK_BLOCKED,"Bitte Play auswählen"]]){
+          if(event)try{player.addEventListener(event,()=>{message.textContent=channel+" • "+label})}catch(e){}
+        }
+      }
+    });
+    embed.addEventListener(Twitch.Embed.VIDEO_PLAY,()=>{message.textContent=channel+" • Wiedergabe"});
+  }catch(e){message.textContent="Twitch-Player nicht verfügbar."}
+  setTimeout(()=>{if(!ready)message.textContent="Player noch nicht bereit. Verbindung oder Twitch-Kompatibilität prüfen."},15000);
+});
+</script>
+</body>
+</html>

@@ -9,8 +9,8 @@ android {
         applicationId = "de.streamvault.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "1.0.1"
+        versionCode = 17
+        versionName = "1.0.2"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

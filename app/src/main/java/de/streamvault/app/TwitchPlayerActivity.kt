@@ -23,6 +23,7 @@ class TwitchPlayerActivity:Activity() {
     companion object {
         private const val host="mrfloyd84.github.io"
         private const val page="https://mrfloyd84.github.io/streamvault/twitch-player/"
+        private const val sessionPage=page+"session.html"
     }
     private lateinit var root:FrameLayout
     private lateinit var layout:LinearLayout
@@ -45,35 +46,154 @@ class TwitchPlayerActivity:Activity() {
     private lateinit var pointerLayer:View
     private val playerPrefs by lazy { getSharedPreferences("twitch_player",MODE_PRIVATE) }
     private var chatWidth=22
+    private var accountPane:LinearLayout?=null
+    private var accountWeb:WebView?=null
+    private var accountClose:TextView?=null
+    private val viewerSessionEnabled get()=playerPrefs.getBoolean("viewer_session_opt_in",false)
+    private fun pointerTarget():WebView=accountWeb ?: web
+    private fun applyViewerCookiePolicy() {
+        // Per-WebView opt-in only. Never copy Helix OAuth tokens/cookies from external apps.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web,viewerSessionEnabled)
+        web.settings.setSupportMultipleWindows(viewerSessionEnabled)
+        accountWeb?.let { CookieManager.getInstance().setAcceptThirdPartyCookies(it,viewerSessionEnabled) }
+    }
+    private fun flushViewerCookies() {
+        if(viewerSessionEnabled) runCatching { CookieManager.getInstance().flush() }
+    }
+    private fun accountMenu() {
+        val enabled=viewerSessionEnabled
+        val d=AlertDialog.Builder(this).setTitle("Twitch-Konto im Player")
+            .setMessage(if(enabled)
+                "Die Player-Anmeldung ist erlaubt. Die Twitch-Seite zeigt an, ob du angemeldet bist. Twitch entscheidet selbst über Abo-Vorteile und Werbung."
+                else "Die Gerätecode-Anmeldung in StreamVault lädt deine Kanäle, ist aber keine Anmeldung im Twitch-Player. Für die offizielle Player-Anmeldung kannst du Drittanbieter-Cookies nur in diesem Player erlauben. Twitch verwaltet die Anmeldung; StreamVault speichert oder liest kein Passwort und überträgt keine API-Tokens an den Player.")
+        // The confirmation below is separate from the existing Helix login.
+        d.setPositiveButton(if(enabled) "Anmeldeseite öffnen" else "Cookies erlauben & anmelden") { _,_ ->
+            if(!enabled) {
+                playerPrefs.edit().putBoolean("viewer_session_opt_in",true).apply()
+                applyViewerCookiePolicy()
+            }
+            if(!openAccountWindow(false)) { load(); message("Twitch-Anmeldung nicht verfügbar. Offizielle App verwenden.") }
+        }
+        d.setNeutralButton(if(enabled) "Deaktivieren" else "Twitch-App") { _,_->
+            if(enabled) {
+                playerPrefs.edit().putBoolean("viewer_session_opt_in",false).apply()
+                applyViewerCookiePolicy()
+                closeAccountWindow(false)
+                load()
+                message("Player-Cookies von Drittanbietern deaktiviert. Zum Abmelden die Twitch-Kontoseite verwenden.")
+            } else external(Uri.parse("https://www.twitch.tv/"+channel))
+        }
+        d.setNegativeButton("Schließen",null).show()
+    }
+    /** The login UI belongs to Twitch. Keep the official window within the same private cookie store. */
+    private fun openAccountWindow(popup:Boolean,resultMsg:android.os.Message?=null):Boolean {
+        if(!viewerSessionEnabled || accountWeb!=null || isFinishing || isDestroyed) return false
+        val transport=if(popup) resultMsg?.obj as? WebView.WebViewTransport else null
+        if(popup && transport==null) return false
+        if(pointerMode) setPointer(false)
+        if(custom!=null) exitFullscreen()
+        if(fullscreen) setFullscreen(false)
+        command("window.streamVaultPause && window.streamVaultPause()")
+        val pane=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Ui.bg) }
+        val header=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL }
+        val address=Ui.label(this,"Twitch • Offizielle Anmeldung",15f,Color.WHITE,true)
+        val done=Ui.action(this,"Fertig • Player neu laden") { closeAccountWindow(true) }
+        accountClose=done
+        header.addView(done)
+        header.addView(address,LinearLayout.LayoutParams(0,-2,1f))
+        if(tv) header.addView(Ui.action(this,"Zeiger") { setPointer(true) })
+        pane.addView(header)
+        val popupView=WebView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            isFocusable=true; isFocusableInTouchMode=true
+            settings.javaScriptEnabled=true
+            settings.domStorageEnabled=true
+            settings.allowFileAccess=false
+            settings.allowContentAccess=false
+            settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.javaScriptCanOpenWindowsAutomatically=false
+            settings.setSupportMultipleWindows(false)
+            webViewClient=object:WebViewClient() {
+                override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
+                    if(!request.isForMainFrame) return false
+                    val allowed=TwitchNavigationPolicy.loginWindow(request.url.toString())
+                    if(!allowed) message("Anmeldung hat eine andere Website angefordert. Bitte offiziellen Twitch-Client verwenden.")
+                    return !allowed
+                }
+                override fun onPageStarted(view:WebView,url:String,favicon:android.graphics.Bitmap?) {
+                    if(!TwitchNavigationPolicy.loginWindow(url)) {
+                        view.stopLoading()
+                        message("Anmeldung aus Sicherheitsgründen angehalten.")
+                    } else address.text=if(url=="about:blank") "Twitch • Anmeldefenster" else "Twitch • "+Uri.parse(url).host.orEmpty()
+                }
+                override fun onReceivedError(view:WebView,request:WebResourceRequest,error:WebResourceError) {
+                    if(request.isForMainFrame) address.text="Anmeldung nicht erreichbar • offiziellen Client verwenden"
+                }
+                override fun onReceivedHttpError(view:WebView,request:WebResourceRequest,response:WebResourceResponse) {
+                    if(request.isForMainFrame) address.text="Twitch-Anmeldung: HTTP "+response.statusCode
+                }
+            }
+            webChromeClient=object:WebChromeClient() {
+                override fun onCloseWindow(window:WebView) {
+                    if(window===accountWeb) closeAccountWindow(true)
+                }
+            }
+        }
+        accountPane=pane; accountWeb=popupView
+        applyViewerCookiePolicy()
+        pane.addView(popupView,LinearLayout.LayoutParams(-1,0,1f))
+        root.addView(pane,FrameLayout.LayoutParams(-1,-1))
+        pointerLayer.bringToFront()
+        if(popup && transport!=null) {
+            transport.webView=popupView
+            resultMsg?.sendToTarget()
+        } else popupView.loadUrl("https://www.twitch.tv/login")
+        if(tv) done.requestFocus() else popupView.requestFocus()
+        return true
+    }
+    private fun closeAccountWindow(reload:Boolean) {
+        val child=accountWeb ?: return
+        if(pointerMode) setPointer(false)
+        accountWeb=null
+        accountPane?.let { pane -> pane.removeView(child); root.removeView(pane) }
+        accountPane=null; accountClose=null
+        child.stopLoading(); child.destroy()
+        flushViewerCookies()
+        if(reload && !isFinishing && !isDestroyed) load()
+        if(fullscreen) web.requestFocus() else menuButton.requestFocus()
+    }
     private fun setPointer(on:Boolean) {
         if(!::pointerLayer.isInitialized) return
         if(on && custom!=null) exitFullscreen()
-        if(on && (web.width<2 || web.height<2)) { message("Player noch nicht bereit."); return }
+        val target=pointerTarget()
+        if(on && (target.width<2 || target.height<2)) { message("Player noch nicht bereit."); return }
         pointerMode=on
         pointerLayer.visibility=if(on) View.VISIBLE else View.GONE
         if(on) {
-            pointerX=web.width*(if(chat && !fullscreen) 0.88f else 0.5f)
-            pointerY=web.height*0.68f
-            web.requestFocus()
+            pointerX=target.width*(if(accountWeb==null && chat && !fullscreen) 0.88f else 0.5f)
+            pointerY=target.height*0.68f
+            target.requestFocus()
             pointerLayer.invalidate()
             message("Zeiger: Pfeiltasten bewegen • OK klickt • Zurück beendet")
-        } else if(!fullscreen) menuButton.requestFocus() else web.requestFocus()
+        } else if(accountWeb!=null) accountClose?.requestFocus() else if(!fullscreen) menuButton.requestFocus() else web.requestFocus()
     }
     private fun movePointer(dx:Float,dy:Float,repeat:Int) {
         val step=Ui.dp(this,if(repeat>8) 32 else if(repeat>2) 20 else 10).toFloat()
-        pointerX=(pointerX+dx*step).coerceIn(0f,(web.width-1).coerceAtLeast(0).toFloat())
-        pointerY=(pointerY+dy*step).coerceIn(0f,(web.height-1).coerceAtLeast(0).toFloat())
+        val target=pointerTarget()
+        pointerX=(pointerX+dx*step).coerceIn(0f,(target.width-1).coerceAtLeast(0).toFloat())
+        pointerY=(pointerY+dy*step).coerceIn(0f,(target.height-1).coerceAtLeast(0).toFloat())
         pointerLayer.invalidate()
     }
     private fun clickPointer() {
-        if(web.width<2 || web.height<2) return
-        val x=pointerX.coerceIn(0f,(web.width-1).toFloat())
-        val y=pointerY.coerceIn(0f,(web.height-1).toFloat())
+        val target=pointerTarget()
+        if(target.width<2 || target.height<2) return
+        val x=pointerX.coerceIn(0f,(target.width-1).toFloat())
+        val y=pointerY.coerceIn(0f,(target.height-1).toFloat())
         val now=SystemClock.uptimeMillis()
         for(action in intArrayOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
             val ev=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,x,y,0)
             ev.source=InputDevice.SOURCE_TOUCHSCREEN
-            try { web.dispatchTouchEvent(ev) } finally { ev.recycle() }
+            try { target.dispatchTouchEvent(ev) } finally { ev.recycle() }
         }
         pointerLayer.invalidate()
     }
@@ -159,7 +279,7 @@ class TwitchPlayerActivity:Activity() {
         if(pointerMode) setPointer(false)
         if(custom!=null) exitFullscreen()
         val entries=arrayOf("Play / Pause",if(fullscreen) "Vollbild verlassen" else "Vollbild", "Videoqualität",
-            if(chat) "Chat ausblenden" else "Chat einblenden", "Ton an / aus", "Neu laden", "Extern auf Twitch öffnen", "Mauszeiger aktivieren", "Chat-Breite")
+            if(chat) "Chat ausblenden" else "Chat einblenden", "Ton an / aus", "Neu laden", "Extern auf Twitch öffnen", "Mauszeiger aktivieren", "Chat-Breite", "Twitch-Konto im Player")
         val d=AlertDialog.Builder(this).setTitle(channel+" • Player-Menü").setItems(entries) { _,i ->
             when(i) {
                 0 -> command("window.streamVaultToggle && window.streamVaultToggle()")
@@ -173,6 +293,7 @@ class TwitchPlayerActivity:Activity() {
                 6 -> external(Uri.parse("https://www.twitch.tv/"+channel))
                 7 -> setPointer(true)
                 8 -> showChatWidthAfterMenu()
+                9 -> root.post { if(!isFinishing && !isDestroyed) accountMenu() }
             }
         }.setNegativeButton("Schließen",null).create()
         menuOpen=true
@@ -185,16 +306,14 @@ class TwitchPlayerActivity:Activity() {
             status.text="Kein geeigneter Browser oder Twitch-Client vorhanden."
         }
     }
-    private fun twitchHost(uri:Uri):Boolean {
-        val h=uri.host.orEmpty().lowercase()
-        return uri.scheme=="https" && (h=="twitch.tv" || h.endsWith(".twitch.tv"))
-    }
+    private fun twitchHost(uri:Uri)=TwitchNavigationPolicy.official(uri.toString())
     private fun allowedPage(uri:Uri)=uri.scheme=="https" && uri.host==host &&
-        (uri.path=="/streamvault/twitch-player/" || uri.path=="/streamvault/twitch-player/index.html")
+        (uri.path=="/streamvault/twitch-player/" || uri.path=="/streamvault/twitch-player/index.html" || uri.path=="/streamvault/twitch-player/session.html")
     private fun load() {
         status.text="Twitch-Player wird geladen …"
         if(!fullscreen) status.visibility=View.VISIBLE
-        web.loadUrl(page+"?channel="+Uri.encode(channel)+"&ui=app&v=064")
+        val target=if(viewerSessionEnabled) sessionPage else page
+        web.loadUrl(target+"?channel="+Uri.encode(channel)+"&ui=app&v=102")
     }
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
@@ -224,7 +343,7 @@ class TwitchPlayerActivity:Activity() {
             settings.allowContentAccess=false
             settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.javaScriptCanOpenWindowsAutomatically=false
-            settings.setSupportMultipleWindows(false)
+            settings.setSupportMultipleWindows(viewerSessionEnabled)
             webViewClient=object:WebViewClient() {
                 override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
                     if(!request.isForMainFrame) return false
@@ -246,6 +365,13 @@ class TwitchPlayerActivity:Activity() {
                 }
             }
             webChromeClient=object:WebChromeClient() {
+                override fun onCreateWindow(view:WebView,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message):Boolean {
+                    if(!isUserGesture || !viewerSessionEnabled || !allowedPage(Uri.parse(view.url.orEmpty()))) return false
+                    return openAccountWindow(true,resultMsg)
+                }
+                override fun onCloseWindow(window:WebView) {
+                    if(window===accountWeb) closeAccountWindow(true)
+                }
                 override fun onShowCustomView(v:View,c:CustomViewCallback) {
                     if(custom!=null) { c.onCustomViewHidden(); return }
                     if(pointerMode) setPointer(false)
@@ -262,11 +388,12 @@ class TwitchPlayerActivity:Activity() {
             private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
             override fun onDraw(canvas:Canvas) {
                 super.onDraw(canvas)
-                if(!pointerMode || web.width<2 || web.height<2) return
+                val target=pointerTarget()
+                if(!pointerMode || target.width<2 || target.height<2) return
                 val wp=IntArray(2); val lp=IntArray(2)
-                web.getLocationInWindow(wp); getLocationInWindow(lp)
-                val x=(wp[0]-lp[0])+pointerX.coerceIn(0f,(web.width-1).toFloat())
-                val y=(wp[1]-lp[1])+pointerY.coerceIn(0f,(web.height-1).toFloat())
+                target.getLocationInWindow(wp); getLocationInWindow(lp)
+                val x=(wp[0]-lp[0])+pointerX.coerceIn(0f,(target.width-1).toFloat())
+                val y=(wp[1]-lp[1])+pointerY.coerceIn(0f,(target.height-1).toFloat())
                 val size=Ui.dp(this@TwitchPlayerActivity,23).toFloat()
                 val path=Path().apply {
                     moveTo(x,y); lineTo(x+size*0.20f,y+size)
@@ -285,6 +412,7 @@ class TwitchPlayerActivity:Activity() {
         }
         root.addView(pointerLayer,FrameLayout.LayoutParams(-1,-1))
         setContentView(root)
+        applyViewerCookiePolicy()
         load()
         if(tv) menuButton.requestFocus() else web.requestFocus()
     }
@@ -314,6 +442,10 @@ class TwitchPlayerActivity:Activity() {
                 return true
             }
         }
+        if(accountWeb!=null) {
+            if(event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0 && event.keyCode==KeyEvent.KEYCODE_MENU && tv) { setPointer(true); return true }
+            return super.dispatchKeyEvent(event)
+        }
         if(::web.isInitialized && !menuOpen && event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0) {
             when(event.keyCode) {
                 KeyEvent.KEYCODE_MENU -> { playerMenu(); return true }
@@ -327,16 +459,17 @@ class TwitchPlayerActivity:Activity() {
         return super.dispatchKeyEvent(event)
     }
     @Deprecated("Legacy back navigation")
-    override fun onBackPressed() { if(pointerMode) setPointer(false) else if(custom!=null) exitFullscreen() else if(fullscreen) setFullscreen(false) else finish() }
-    override fun onResume() { super.onResume(); if(::web.isInitialized) web.onResume() }
+    override fun onBackPressed() { if(pointerMode) setPointer(false) else if(accountWeb!=null) closeAccountWindow(true) else if(custom!=null) exitFullscreen() else if(fullscreen) setFullscreen(false) else finish() }
+    override fun onResume() { super.onResume(); if(::web.isInitialized) web.onResume(); accountWeb?.onResume() }
     override fun onPause() {
         if(pointerMode) setPointer(false)
         if(::web.isInitialized) { web.evaluateJavascript("window.streamVaultPause && window.streamVaultPause()",null); web.onPause() }
+        accountWeb?.onPause(); flushViewerCookies()
         super.onPause()
     }
     override fun onDestroy() {
         if(::web.isInitialized) {
-            exitFullscreen()
+            closeAccountWindow(false); flushViewerCookies(); exitFullscreen()
             web.stopLoading(); layout.removeView(web); web.destroy()
         }
         super.onDestroy()

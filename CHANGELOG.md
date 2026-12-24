@@ -1,3 +1,10 @@
+# StreamVault 1.0.2 – optionale Twitch-Player-Anmeldung
+
+- Twitch-Konto im Player: separate, freiwillige Anmeldung auf der offiziellen Twitch-Webseite. Die vorhandene Gerätecode-Verknüpfung für Kanalabfragen bleibt unabhängig.
+- Nur nach Zustimmung werden Drittanbieter-Cookies für die Twitch-Player-WebViews zugelassen. Keine Übertragung von OAuth-Tokens, kein Auslesen von Anmeldedaten, keine Werbeblockierung.
+- Optionaler offizieller Twitch-Embed mit Anmeldefenster, TV-Mauszeiger und manuellem Neuladen nach der Anmeldung. Die bisherige Player-Seite bleibt standardmäßig aktiv.
+- Twitch entscheidet über Anmeldekompatibilität und Abo-Vorteile. Falls der WebView-Login nicht unterstützt wird, bleibt die offizielle Twitch-App die Alternative. Praktischer Geräte- und Abo-Test ausstehend.
+
 # StreamVault 1.0.1 – Jahresfilter-Hotfix
 
 - Gezielter Seiteneinstieg für Jahres- und Jahres/Monatsfilter über die tatsächliche Seitennummer der Gronkh.tv-API. Nicht mehr nur die ersten acht Archivseiten durchsuchen.
