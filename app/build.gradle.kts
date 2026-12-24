@@ -9,8 +9,8 @@ android {
         applicationId = "de.streamvault.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 14
-        versionName = "0.7.1"
+        versionCode = 15
+        versionName = "1.0.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -20,6 +20,9 @@ android {
 }
 dependencies {
     implementation("androidx.core:core:1.13.1")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation("androidx.tvprovider:tvprovider:1.0.0")
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")

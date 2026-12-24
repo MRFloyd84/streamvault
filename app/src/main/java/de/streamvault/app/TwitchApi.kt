@@ -162,6 +162,11 @@ class TwitchApi(context:Context) {
     }
     private fun stream(j:JSONObject)=TwitchChannel(j.optString("user_id"),j.optString("user_login"),j.optString("user_name"),
         j.optString("title"),j.optString("game_name"),true,j.optInt("viewer_count",-1))
+    fun liveChannel(login:String):Pair<TwitchChannel,String>?=synchronized(lock) {
+        require(login.matches(Regex("[A-Za-z0-9_]{1,25}")))
+        val row=rows(helix("streams",listOf("user_login" to login))).firstOrNull() ?: return@synchronized null
+        stream(row) to row.optString("id")
+    }
     fun search(query:String):List<TwitchChannel> = synchronized(lock) {
         val found=rows(helix("search/channels",listOf("query" to query,"first" to "50")))
         val ids=found.map { it.optString("id") }.filter { it.isNotBlank() }

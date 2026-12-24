@@ -1,3 +1,14 @@
+# StreamVault 1.0.0 – persönliche Mediathek
+
+- Lokaler SQLite-Metadatenindex für alle geladenen Archivseiten; Suche, Filter, Spiele und erkennbare nummerierte Serien. Bewusster Scan in Gruppen von bis zu zehn Seiten; kein Video-Download. Der Index ist zunächst unvollständig, da er lokal aufgebaut wird.
+- Serienvorschläge nach Spiel und eindeutig aufeinanderfolgenden Episodennummern. Autoplay berücksichtigt zuerst die Warteschlange.
+- Eigene benannte Wiedergabelisten und vorhandene Wiedergabezeit-Statistiken.
+- Optionaler sicherer Drei-Wege-Abgleich mit dem vorhandenen HTTPS-Sync-Server; automatisch beim Öffnen, ohne Cloud-Pflicht. Widersprüche werden nicht überschrieben; kein serverloser Peer-to-Peer-Abgleich.
+- Optionale Twitch-Live-Benachrichtigungen (Gronkh); Android entscheidet über tatsächliches Hintergrundintervall und Anzeige.
+- Optionale Android-TV-Watch-Next-Karten; abhängig vom Launcher und seiner Unterstützung.
+- Beschränkte Wiederverbindungsversuche bei vorübergehenden Verbindungsfehlern/HTTP 5xx mit gespeicherter Position, manueller Neuversuch und erweiterter Diagnose.
+- Bestehende Signatur, App-ID, lokale Favoriten und Fortschritt bleiben erhalten. Automatisierte Unit-Tests; physischer Smartphone-/TV-Test vor stabilem Release erforderlich.
+
 # StreamVault 0.7.1 – Archiv-Sitzung Hotfix
 
 - Erneuert abgelaufene oder fehlende CSRF-Cookies bei Archivabfragen.

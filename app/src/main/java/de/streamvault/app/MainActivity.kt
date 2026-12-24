@@ -144,7 +144,7 @@ class MainActivity : Activity() {
         val token=generation; val requested=page; val term=query; val filter=archiveFilter
         loading=true; failed=false; refresh()
         worker.execute {
-            val result=runCatching { ArchiveBrowser.load(term,requested,filter) { library.position(it) } }
+            val result=runCatching { ArchiveBrowser.load(term,requested,filter,ArchiveIndex.get(this)) { library.position(it) } }
             runOnUiThread {
                 if(isDestroyed || token!=generation) return@runOnUiThread
                 loading=false
@@ -202,22 +202,25 @@ class MainActivity : Activity() {
         startActivity(WatchTools.intent(this,v))
     }
     private fun videoOptions(v:Video) {
-        AlertDialog.Builder(this).setTitle(v.title).setItems(arrayOf("Abspielen","Zur Warteschlange hinzufügen","Nach diesem Spiel suchen")) { _,i ->
+        AlertDialog.Builder(this).setTitle(v.title).setItems(arrayOf("Abspielen","Zur Warteschlange hinzufügen","Nach diesem Spiel suchen","In persönliche Liste speichern")) { _,i ->
             when(i) {
                 0 -> open(v)
                 1 -> Toast.makeText(this,if(watch.add(v)) "Hinzugefügt" else "Bereits enthalten oder Liste voll",Toast.LENGTH_SHORT).show()
                 2 -> { tab=0; navigation(); query=v.game.ifBlank { v.title }; search.setText(query); load(true) }
+                3 -> watch.choosePlaylist(this,v)
             }
         }.setNegativeButton("Schließen",null).show()
     }
     private fun extras() {
-        AlertDialog.Builder(this).setTitle("StreamVault").setItems(arrayOf("Spiele im geladenen Archiv","Warteschlange","Live auf Twitch","Zuschauerstatistik","Gerätesynchronisation")) { _,i ->
+        AlertDialog.Builder(this).setTitle("StreamVault").setItems(arrayOf("Archivindex & Serien","Warteschlange","Live auf Twitch","Zuschauerstatistik","Gerätesynchronisation","Persönliche Wiedergabelisten","Gronkh live – Benachrichtigung")) { _,i ->
             when(i) {
-                0 -> games()
+                0 -> startActivity(Intent(this,CatalogActivity::class.java))
                 1 -> watch.showQueue(this) { refresh() }
                 2 -> watch.live(this)
                 3 -> AlertDialog.Builder(this).setTitle("Zuschauerstatistik").setMessage(watch.summary()).setPositiveButton("OK",null).show()
                 4 -> sync.menu()
+                5 -> watch.showPlaylists(this) { refresh() }
+                6 -> LiveAlerts.menu(this)
             }
         }.setNegativeButton("Schließen",null).show()
     }
@@ -230,12 +233,12 @@ class MainActivity : Activity() {
     }
     private fun settings() {
         val options=arrayOf("App-Updates prüfen","Bibliothek sichern (JSON)","Bibliothek wiederherstellen (JSON)","Über StreamVault")
-        AlertDialog.Builder(this).setTitle("StreamVault 0.7.1").setItems(options) { _,which ->
+        AlertDialog.Builder(this).setTitle("StreamVault 1.0.0").setItems(options) { _,which ->
             when(which) {
                 0 -> updater.check()
                 1 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"streamvault-backup.json"),101)
                 2 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),102)
-                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 0.7.1\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
+                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 1.0.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
             }
         }.show()
     }
@@ -258,6 +261,6 @@ class MainActivity : Activity() {
         Toast.makeText(this,if(result.isSuccess) "Erfolgreich" else "Fehler: "+result.exceptionOrNull()?.message,Toast.LENGTH_LONG).show()
         refresh()
     }
-    override fun onResume() { super.onResume(); if(::adapter.isInitialized) { refresh(); updater.onResume() } }
+    override fun onResume() { super.onResume(); if(::adapter.isInitialized) { refresh(); updater.onResume(); sync.onResume() } }
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
 }

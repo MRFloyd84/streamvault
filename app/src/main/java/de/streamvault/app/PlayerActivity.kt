@@ -52,6 +52,38 @@ class PlayerActivity : Activity() {
     private var active=false
     private var generation=0
     private var resumeMs=0L
+    private var retries=0
+    private var readyAt=0L
+    private var shouldPlay=true
+    private var lastError=""
+    private var retryTask:Runnable?=null
+    private fun cancelRetry() { retryTask?.let { handler.removeCallbacks(it) }; retryTask=null }
+    private fun retryNow() { cancelRetry(); save(); shouldPlay=player?.playWhenReady ?: true; retries=0; lastError=""; release(); open() }
+    private fun reconnect(message:String,eligible:Boolean) {
+        lastError=message
+        if(readyAt>0L && android.os.SystemClock.elapsedRealtime()-readyAt>60000L) retries=0
+        readyAt=0L
+        if(!active || !eligible || retries>=3) {
+            status.visibility=View.VISIBLE; status.text=message+" • Erneut laden oder Originalseite nutzen."; return
+        }
+        shouldPlay=player?.playWhenReady ?: shouldPlay
+        save(); release()
+        val delay=listOf(2000L,5000L,10000L)[retries++]
+        status.visibility=View.VISIBLE; status.text="Verbindung unterbrochen • Versuch $retries/3 in "+(delay/1000)+" s"
+        val token=generation
+        cancelRetry()
+        val task=Runnable { retryTask=null; if(active && !isDestroyed && generation==token) open() }
+        retryTask=task; handler.postDelayed(task,delay)
+    }
+    private fun retryable(error:PlaybackException):Boolean {
+        if(error.errorCode in listOf(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)) return true
+        var cause:Throwable?=error
+        while(cause!=null) {
+            if(cause is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) return cause.responseCode in 500..599
+            cause=cause.cause
+        }
+        return false
+    }
     private val prefs by lazy { getSharedPreferences("progress",MODE_PRIVATE) }
     private val saver=object:Runnable {
         override fun run() {
@@ -59,7 +91,7 @@ class PlayerActivity : Activity() {
             save()
             updateDiagnostics()
             if(sleepAt>0 && android.os.SystemClock.elapsedRealtime()>=sleepAt) {
-                sleepAt=0; player?.pause()
+                sleepAt=0; shouldPlay=false; player?.pause()
                 if(!isInPictureInPictureMode) Toast.makeText(this@PlayerActivity,"Sleep-Timer abgelaufen",Toast.LENGTH_SHORT).show()
             }
             if(active) handler.postDelayed(this,5000)
@@ -94,7 +126,7 @@ class PlayerActivity : Activity() {
         buttons.addView(Button(this).apply { text="−30 s"; setOnClickListener { player?.let { it.seekTo((it.currentPosition-30000).coerceAtLeast(0)) } } })
         buttons.addView(Button(this).apply { text="+30 s"; setOnClickListener { player?.let { it.seekTo(it.currentPosition+30000) } } })
         buttons.addView(Button(this).apply { text="Neustart"; setOnClickListener { player?.seekTo(0); resumeMs=0; prefs.edit().remove(this@PlayerActivity.id).apply() } })
-        buttons.addView(Button(this).apply { text="Erneut laden"; setOnClickListener { save(); release(); open() } })
+        buttons.addView(Button(this).apply { text="Erneut laden"; setOnClickListener { retryNow() } })
         buttons.addView(Ui.action(this,"Vollbild") { toggleFullscreen() })
         buttons.addView(Ui.action(this,"Tempo") { chooseSpeed() })
         buttons.addView(Ui.action(this,"Qualität") { chooseQuality() })
@@ -166,7 +198,7 @@ class PlayerActivity : Activity() {
                 5 -> chooseSpeed()
                 6 -> chooseTimer()
                 7 -> { resumeMs=0; player?.seekTo(0); prefs.edit().remove(id).apply() }
-                8 -> { save(); release(); open() }
+                8 -> retryNow()
                 9 -> finish()
                 10 -> toggleDiagnostics()
                 11 -> watch.showQueue(this) { }
@@ -249,14 +281,24 @@ class PlayerActivity : Activity() {
                         override fun onPlaybackStateChanged(state:Int) {
                             status.text=when(state) { Player.STATE_BUFFERING -> "Puffert …"; Player.STATE_READY -> ""; Player.STATE_ENDED -> "Video beendet"; else -> "Bereit" }
                             if(tv) status.visibility=if(state==Player.STATE_READY) View.GONE else View.VISIBLE
-                            if(state==Player.STATE_READY && !marked) { library.played(video); marked=true }
-                            if(state==Player.STATE_ENDED) { resumeMs=0; prefs.edit().remove(id).apply(); if(!endedHandled) { endedHandled=true; watch.finish(video); if(sleepAt==0L) offerNext() } }
+                            if(state==Player.STATE_READY) {
+                                if(readyAt==0L) readyAt=android.os.SystemClock.elapsedRealtime()
+                                if(!marked) { library.played(video); marked=true }
+                            }
+                            if(state==Player.STATE_ENDED) { resumeMs=0; prefs.edit().remove(id).apply(); if(!endedHandled) { endedHandled=true; watch.finish(video); TvWatchNext.update(this@PlayerActivity,video,0L); if(sleepAt==0L) offerNext() } }
                         }
-                        override fun onPlayerError(error:PlaybackException) { if(tv) status.visibility=View.VISIBLE; status.text="Player: ${error.errorCodeName}. Erneut laden oder Originalseite nutzen." }
+                        override fun onPlayerError(error:PlaybackException) {
+                            if(player!==p || token!=generation) return
+                            reconnect("Player: "+error.errorCodeName,retryable(error))
+                        }
                     })
                     p.setMediaItem(MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build())
-                    p.seekTo(resumeMs); p.prepare(); p.playWhenReady=true
-                }.onFailure { status.text="Stream nicht verfügbar: ${it.message ?: "Fehler"}" }
+                    p.seekTo(resumeMs); p.playWhenReady=shouldPlay && (sleepAt==0L || android.os.SystemClock.elapsedRealtime()<sleepAt); p.prepare()
+                }.onFailure {
+                    val transient=it is java.net.SocketTimeoutException || it is java.net.ConnectException || it is java.net.UnknownHostException ||
+                        it.message?.matches(Regex(".*HTTP 5[0-9][0-9].*"))==true
+                    reconnect("Stream nicht verfügbar: "+(it.message ?: "Fehler"),transient)
+                }
             }
         }
     }
@@ -272,7 +314,8 @@ class PlayerActivity : Activity() {
     }
     private fun updateDiagnostics() {
         if(diagnostics.visibility!=View.VISIBLE) return
-        val p=player ?: return
+        val p=player
+        if(p==null) { diagnostics.text="Player nicht verbunden • "+lastError; return }
         val v=p.videoFormat; val a=p.audioFormat
         diagnostics.text=buildString {
             append("STREAMVAULT • PLAYER\n")
@@ -282,12 +325,20 @@ class PlayerActivity : Activity() {
             append("Video: "+(v?.sampleMimeType ?: "–")+"\nAudio: "+(a?.sampleMimeType ?: "–")+"\n")
             append("Puffer: "+String.format(java.util.Locale.US,"%.1f",p.totalBufferedDuration/1000.0)+" s\n")
             append("Dropped Frames: "+(p.videoDecoderCounters?.droppedBufferCount ?: 0)+"\n")
-            append("Tempo: "+p.playbackParameters.speed+"×")
+            append("Tempo: "+p.playbackParameters.speed+"×\n")
+            append("Neuversuche: "+retries+"/3"+if(lastError.isBlank()) "" else "\nLetzter Fehler: "+lastError)
         }
     }
     private fun offerNext() {
         if(!watch.auto() || !active || isInPictureInPictureMode || isFinishing) return
-        val next=watch.queue().firstOrNull { it.id!=id } ?: return
+        val queued=watch.queue().firstOrNull { it.id!=id }
+        if(queued!=null) { showNext(queued); return }
+        worker.execute {
+            val next=runCatching { ArchiveIndex.get(this).nextEpisode(video) { key -> if(watch.completed(key)) -1L else library.position(key) } }.getOrNull()
+            runOnUiThread { if(active && !isDestroyed && !isFinishing && !isInPictureInPictureMode && next!=null && watch.auto()) showNext(next) }
+        }
+    }
+    private fun showNext(next:Video) {
         val dialog=AlertDialog.Builder(this).setTitle("Als Nächstes").setMessage(next.title+"\nStart in 10 Sekunden")
             .setPositiveButton("Jetzt abspielen") { _,_ -> playNext(next) }
             .setNegativeButton("Abbrechen",null).create()
@@ -310,6 +361,6 @@ class PlayerActivity : Activity() {
     }
     private fun release() { generation++; view.player=null; player?.release(); player=null }
     override fun onSaveInstanceState(outState:Bundle) { save(); outState.putLong("position",resumeMs); outState.putFloat("speed",speed); outState.putInt("quality",quality); outState.putLong("sleep",sleepAt); super.onSaveInstanceState(outState) }
-    override fun onStop() { recordTime(); active=false; autoplayDialog?.dismiss(); handler.removeCallbacks(saver); save(); release(); super.onStop() }
+    override fun onStop() { recordTime(); active=false; cancelRetry(); autoplayDialog?.dismiss(); handler.removeCallbacks(saver); save(); TvWatchNext.update(this,video,resumeMs); shouldPlay=player?.playWhenReady ?: shouldPlay; release(); super.onStop() }
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
 }

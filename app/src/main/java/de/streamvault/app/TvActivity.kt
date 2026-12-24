@@ -127,6 +127,7 @@ class TvActivity : Activity() {
         refresh()
         nav.getChildAt(tab)?.requestFocus()
         load(true)
+        TvWatchNext.intentVideo(this)?.let { open(it) }
     }
     private fun navigation() {
         nav.removeAllViews()
@@ -168,7 +169,7 @@ class TvActivity : Activity() {
         val token=generation; val requested=page; val term=query; val filter=archiveFilter
         loading=true; failed=false; refresh()
         worker.execute {
-            val result=runCatching { ArchiveBrowser.load(term,requested,filter) { library.position(it) } }
+            val result=runCatching { ArchiveBrowser.load(term,requested,filter,ArchiveIndex.get(this)) { library.position(it) } }
             runOnUiThread {
                 if(isDestroyed || token!=generation) return@runOnUiThread
                 loading=false
@@ -212,8 +213,8 @@ class TvActivity : Activity() {
     private fun selectedVideo()=visible.firstOrNull { it.id==selectedId } ?: visible.firstOrNull()
     private fun videoOptions(v:Video) {
         val fav=library.find(v.id)?.favorite==true
-        AlertDialog.Builder(this).setTitle(v.title).setItems(arrayOf("Abspielen",if(fav) "Favorit entfernen" else "Zu Favoriten hinzufügen","Zur Warteschlange hinzufügen","Nach diesem Spiel suchen")) { _,i ->
-            when(i) { 0 -> open(v); 1 -> { library.favorite(v); refresh() }; 2 -> Toast.makeText(this,if(watch.add(v)) "Hinzugefügt" else "Bereits enthalten oder Liste voll",Toast.LENGTH_SHORT).show(); 3 -> changeQuery(v.game.ifBlank { v.title }) }
+        AlertDialog.Builder(this).setTitle(v.title).setItems(arrayOf("Abspielen",if(fav) "Favorit entfernen" else "Zu Favoriten hinzufügen","Zur Warteschlange hinzufügen","Nach diesem Spiel suchen","In persönliche Liste speichern")) { _,i ->
+            when(i) { 0 -> open(v); 1 -> { library.favorite(v); refresh() }; 2 -> Toast.makeText(this,if(watch.add(v)) "Hinzugefügt" else "Bereits enthalten oder Liste voll",Toast.LENGTH_SHORT).show(); 3 -> changeQuery(v.game.ifBlank { v.title }); 4 -> watch.choosePlaylist(this,v) }
         }.setNegativeButton("Schließen",null).show()
     }
     private fun open(v:Video) {
@@ -240,19 +241,18 @@ class TvActivity : Activity() {
     }
     private fun extras() {
         AlertDialog.Builder(this).setTitle("StreamVault Extras")
-            .setItems(arrayOf("Spiele im geladenen Archiv","Warteschlange","Live auf Twitch","Zuschauerstatistik","Gerätesynchronisation","Bibliothek sichern","Bibliothek wiederherstellen")) { _,i ->
+            .setItems(arrayOf("Archivindex & Serien","Warteschlange","Live auf Twitch","Zuschauerstatistik","Gerätesynchronisation","Bibliothek sichern","Bibliothek wiederherstellen","Persönliche Wiedergabelisten","Gronkh live – Benachrichtigung","TV-Startbildschirm")) { _,i ->
                 when(i) {
-                    0 -> {
-                        val games=archive.values.map { it.game }.filter { it.isNotBlank() }.distinct().sorted()
-                        if(games.isEmpty()) Toast.makeText(this,"Keine Spiel-Metadaten verfügbar",Toast.LENGTH_LONG).show()
-                        else AlertDialog.Builder(this).setTitle("Spiele im Archiv").setItems(games.toTypedArray()) { _,j -> changeQuery(games[j]) }.setNegativeButton("Schließen",null).show()
-                    }
+                    0 -> startActivity(Intent(this,CatalogActivity::class.java))
                     1 -> watch.showQueue(this) { refresh() }
                     2 -> watch.live(this)
                     3 -> AlertDialog.Builder(this).setTitle("Zuschauerstatistik").setMessage(watch.summary()).setPositiveButton("OK",null).show()
                     4 -> sync.menu()
                     5 -> BackupTools.pick(this,false)
                     6 -> BackupTools.pick(this,true)
+                    7 -> watch.showPlaylists(this) { refresh() }
+                    8 -> LiveAlerts.menu(this)
+                    9 -> TvWatchNext.menu(this)
                 }
             }.setNegativeButton("Schließen",null).show()
     }
@@ -262,11 +262,11 @@ class TvActivity : Activity() {
         BackupTools.result(this,requestCode,resultCode,data) { refresh() }
     }
     private fun info() {
-        AlertDialog.Builder(this).setTitle("StreamVault TV 0.7.1")
+        AlertDialog.Builder(this).setTitle("StreamVault TV 1.0.0")
             .setMessage("Inoffizieller Gronkh.tv-Client\n\nOK: Video starten\nOK halten: Favoriten\nIm Player: Steuerkreuz oben oder Menü für Kapitel, Qualität, Tempo und Timer.\n\nVerlauf und Favoriten werden auf diesem Gerät gespeichert. Updates: signierte GitHub Releases.")
             .setPositiveButton("OK",null).setNeutralButton("Updates prüfen") { _,_ -> updater.check() }.show()
     }
-    override fun onResume() { super.onResume(); if(::adapter.isInitialized) { refresh(); updater.onResume() } }
+    override fun onResume() { super.onResume(); if(::adapter.isInitialized) { refresh(); updater.onResume(); sync.onResume() } }
     override fun onSaveInstanceState(outState:Bundle) {
         outState.putInt("tab",tab); outState.putString("query",query); outState.putString("selected",selectedId)
         super.onSaveInstanceState(outState)

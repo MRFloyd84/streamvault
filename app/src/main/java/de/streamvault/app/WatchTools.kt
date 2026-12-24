@@ -54,6 +54,64 @@ class WatchTools(private val context:Context) {
         old.put("title",v.title).put("game",v.game).put("completed",true)
         stats.edit().putString(key,old.toString()).apply()
     }
+    fun completed(id:String)=runCatching { JSONObject(stats.getString("video:"+id,"{}") ?: "{}").optBoolean("completed") }.getOrDefault(false)
+    private fun playlists():JSONObject=runCatching { JSONObject(prefs.getString("playlists","{}") ?: "{}") }.getOrDefault(JSONObject())
+    private fun writeLists(j:JSONObject) { prefs.edit().putString("playlists",j.toString()).apply() }
+    private fun items(j:JSONObject,name:String):List<Video> {
+        val a=j.optJSONArray(name) ?: return emptyList()
+        return (0 until a.length()).mapNotNull { i -> runCatching { decode(a.getJSONObject(i)) }.getOrNull() }
+    }
+    private fun addToList(name:String,v:Video):Boolean=synchronized(lock) {
+        val j=playlists(); val all=items(j,name)
+        if(all.size>=200 || all.any { it.id==v.id }) return@synchronized false
+        j.put(name,JSONArray((all+v).map { encode(it) })); writeLists(j); true
+    }
+    private fun createList(activity:Activity,done:(String)->Unit) {
+        val input=android.widget.EditText(activity).apply { hint="Listenname"; setSingleLine() }
+        AlertDialog.Builder(activity).setTitle("Neue Wiedergabeliste").setView(input).setPositiveButton("Erstellen") { _,_ ->
+            val name=input.text.toString().trim().take(60)
+            val ok=synchronized(lock) {
+                val j=playlists()
+                if(name.isBlank() || j.has(name) || j.length()>=40) false
+                else { j.put(name,JSONArray()); writeLists(j); true }
+            }
+            if(ok) done(name) else Toast.makeText(activity,"Ungültiger oder bereits vorhandener Name / Listenlimit",Toast.LENGTH_SHORT).show()
+        }.setNegativeButton("Abbrechen",null).show()
+    }
+    fun choosePlaylist(activity:Activity,v:Video) {
+        val names=synchronized(lock) { playlists().keys().asSequence().toList().sorted() }
+        fun add(name:String) { Toast.makeText(activity,if(addToList(name,v)) "Gespeichert in "+name else "Bereits enthalten oder Liste voll",Toast.LENGTH_SHORT).show() }
+        AlertDialog.Builder(activity).setTitle("Video speichern").setItems((names+"Neue Liste …").toTypedArray()) { _,i ->
+            if(i==names.size) createList(activity) { add(it) } else add(names[i])
+        }.setNegativeButton("Abbrechen",null).show()
+    }
+    fun showPlaylists(activity:Activity,refresh:()->Unit) {
+        val names=synchronized(lock) { playlists().keys().asSequence().toList().sorted() }
+        AlertDialog.Builder(activity).setTitle("Persönliche Wiedergabelisten").setItems((names+"Neue Liste …").toTypedArray()) { _,i ->
+            if(i==names.size) createList(activity) { showPlaylists(activity,refresh) }
+            else showPlaylist(activity,names[i],refresh)
+        }.setNegativeButton("Schließen",null).show()
+    }
+    private fun showPlaylist(activity:Activity,name:String,refresh:()->Unit) {
+        val videos=synchronized(lock) { items(playlists(),name) }
+        val builder=AlertDialog.Builder(activity).setTitle(name+" ("+videos.size+")")
+        if(videos.isEmpty()) builder.setMessage("Über Video-Optionen kannst du Videos hinzufügen.")
+        else builder.setItems(videos.map { it.title }.toTypedArray()) { _,i ->
+            val v=videos[i]
+            AlertDialog.Builder(activity).setTitle(v.title).setItems(arrayOf("Abspielen","In Warteschlange","Aus Liste entfernen")) { _,a ->
+                when(a) {
+                    0 -> { remove(v.id); activity.startActivity(intent(activity,v)) }
+                    1 -> Toast.makeText(activity,if(add(v)) "Hinzugefügt" else "Bereits enthalten oder voll",Toast.LENGTH_SHORT).show()
+                    2 -> { synchronized(lock) { val j=playlists(); j.put(name,JSONArray(items(j,name).filterNot { it.id==v.id }.map { encode(it) })); writeLists(j) }; refresh(); showPlaylist(activity,name,refresh) }
+                }
+            }.setNegativeButton("Schließen",null).show()
+        }
+        builder.setNeutralButton("Liste löschen") { _,_ ->
+            AlertDialog.Builder(activity).setMessage("Liste »"+name+"« wirklich löschen?").setPositiveButton("Löschen") { _,_ ->
+                synchronized(lock) { val j=playlists(); j.remove(name); writeLists(j) }; refresh()
+            }.setNegativeButton("Abbrechen",null).show()
+        }.setNegativeButton("Schließen",null).show()
+    }
     private fun duration(ms:Long):String {
         val min=ms/60000
         return (min/60).toString()+" h "+(min%60)+" min"

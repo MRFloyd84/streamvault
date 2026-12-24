@@ -29,7 +29,7 @@ data class ArchiveFilter(val year:Int=0,val month:Int=0,val oldest:Boolean=false
 }
 data class ArchiveBatch(val videos:List<Video>,val nextPage:Int,val hasNext:Boolean,val scanned:Int,val undated:Int)
 object ArchiveBrowser {
-    fun load(query:String,start:Int,filter:ArchiveFilter,position:(String)->Long):ArchiveBatch {
+    fun load(query:String,start:Int,filter:ArchiveFilter,index:ArchiveIndex,position:(String)->Long):ArchiveBatch {
         var next=start
         var more=true
         var scanned=0
@@ -40,6 +40,7 @@ object ArchiveBrowser {
         for(i in 0 until limit) {
             if(Thread.currentThread().isInterrupted) throw InterruptedException()
             val page=GronkhApi.archive(query,next,filter.oldest)
+            runCatching { index.put(page.videos) }
             scanned++
             val fresh=page.videos.filter { seen.add(it.id) }
             undated+=fresh.count { it.archiveDate.isBlank() }
