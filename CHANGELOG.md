@@ -1,3 +1,12 @@
+# StreamVault 1.0.1 – Jahresfilter-Hotfix
+
+- Gezielter Seiteneinstieg für Jahres- und Jahres/Monatsfilter über die tatsächliche Seitennummer der Gronkh.tv-API. Nicht mehr nur die ersten acht Archivseiten durchsuchen.
+- Sortierung und Seitenmetadaten werden geprüft; bei unbekannter oder nicht plausibler Sortierung wird seitenweise weitergesucht, statt passende Videos zu überspringen.
+- Fortschritt mit aktiver Seitennummer; keine irreführende endgültige Nullmeldung solange weitere Seiten geprüft werden können.
+- Lokaler Archivindex lädt ausgewählte Zeiträume bei Bedarf online nach; bestehende gültige Datumsangaben werden bei fehlendem API-Datum erhalten.
+- Archivdatum aus dem bestätigten API-Feld created_at; public_release_on ist nur ein Fallback bei fehlender oder ungültiger Angabe, nicht zwingend das ursprüngliche Streamdatum.
+- Keine Änderung an Installation, Signatur, Favoriten oder Wiedergabefortschritt.
+
 # StreamVault 1.0.0 – persönliche Mediathek
 
 - Lokaler SQLite-Metadatenindex für alle geladenen Archivseiten; Suche, Filter, Spiele und erkennbare nummerierte Serien. Bewusster Scan in Gruppen von bis zu zehn Seiten; kein Video-Download. Der Index ist zunächst unvollständig, da er lokal aufgebaut wird.

@@ -38,7 +38,7 @@ class TvActivity : Activity() {
     private var loading=false
     private var hasNext=true
     private var failed=false
-    private var generation=0
+    @Volatile private var generation=0
     private var archiveFilter=ArchiveFilter()
     private var scannedPages=0
     private var undated=0
@@ -151,7 +151,7 @@ class TvActivity : Activity() {
         status.text=when {
             tab==0 && failed -> "Archiv nicht erreichbar"
             tab==0 && loading -> "Archiv wird durchsucht …"
-            tab==0 -> (if(query.isBlank()) archiveFilter.label() else "Suche: "+query+" • "+archiveFilter.label())+" • "+visible.size+" Treffer"+(if(archiveFilter.filtered) " • "+scannedPages+" Seiten"+(if(undated>0 && (archiveFilter.year!=0 || archiveFilter.month!=0)) " • "+undated+" ohne Datum" else "")+(if(!hasNext) " • Ende" else " • Weitere möglich") else "")
+            tab==0 -> (if(query.isBlank()) archiveFilter.label() else "Suche: "+query+" • "+archiveFilter.label())+" • "+(if(archiveFilter.filtered && visible.isEmpty() && hasNext) "Noch keine passenden Treffer" else visible.size.toString()+" Treffer")+(if(archiveFilter.filtered) " • "+scannedPages+" Seiten"+(if(undated>0 && (archiveFilter.year!=0 || archiveFilter.month!=0)) " • "+undated+" ohne Datum" else "")+(if(!hasNext) " • Ende" else " • Weitere möglich") else "")
             visible.isEmpty() -> tabs[tab]+"  •  Noch keine Videos"
             else -> tabs[tab]+"  •  "+visible.size
         }
@@ -169,7 +169,13 @@ class TvActivity : Activity() {
         val token=generation; val requested=page; val term=query; val filter=archiveFilter
         loading=true; failed=false; refresh()
         worker.execute {
-            val result=runCatching { ArchiveBrowser.load(term,requested,filter,ArchiveIndex.get(this)) { library.position(it) } }
+            val result=runCatching {
+                ArchiveBrowser.load(term,requested,filter,ArchiveIndex.get(this),cancelled={ token!=generation },onProgress={ number,last ->
+                    runOnUiThread {
+                        if(!isDestroyed && token==generation && tab==0) status.text=filter.label()+" • Seite "+number+(last?.let { "/"+it } ?: "")+" wird geprüft …"
+                    }
+                }) { library.position(it) }
+            }
             runOnUiThread {
                 if(isDestroyed || token!=generation) return@runOnUiThread
                 loading=false
@@ -262,7 +268,7 @@ class TvActivity : Activity() {
         BackupTools.result(this,requestCode,resultCode,data) { refresh() }
     }
     private fun info() {
-        AlertDialog.Builder(this).setTitle("StreamVault TV 1.0.0")
+        AlertDialog.Builder(this).setTitle("StreamVault TV 1.0.1")
             .setMessage("Inoffizieller Gronkh.tv-Client\n\nOK: Video starten\nOK halten: Favoriten\nIm Player: Steuerkreuz oben oder Menü für Kapitel, Qualität, Tempo und Timer.\n\nVerlauf und Favoriten werden auf diesem Gerät gespeichert. Updates: signierte GitHub Releases.")
             .setPositiveButton("OK",null).setNeutralButton("Updates prüfen") { _,_ -> updater.check() }.show()
     }

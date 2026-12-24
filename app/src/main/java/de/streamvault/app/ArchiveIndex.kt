@@ -30,7 +30,11 @@ class ArchiveIndex private constructor(context:Context):SQLiteOpenHelper(context
                 if(v.id.isBlank() || !v.playlist.startsWith("https://")) return@forEach
                 val cv=ContentValues().apply {
                     put("id",v.id); put("title",v.title); put("thumbnail",v.thumbnail); put("playlist",v.playlist)
-                    put("seconds",v.seconds); put("game",v.game); put("archive_date",v.archiveDate)
+                    put("seconds",v.seconds); put("game",v.game)
+                    val date=v.archiveDate.ifBlank {
+                        db.rawQuery("SELECT archive_date FROM videos WHERE id=?",arrayOf(v.id)).use { c -> if(c.moveToFirst()) c.getString(0) else "" }
+                    }
+                    put("archive_date",date)
                 }
                 db.insertWithOnConflict("videos",null,cv,SQLiteDatabase.CONFLICT_REPLACE)
             }

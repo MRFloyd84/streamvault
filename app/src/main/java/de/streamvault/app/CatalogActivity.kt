@@ -19,6 +19,10 @@ class CatalogActivity:Activity() {
     private lateinit var status:TextView
     private lateinit var scan:TextView
     private lateinit var more:TextView
+    private lateinit var onlinePeriod:TextView
+    private var periodPage=1
+    private var periodMore=true
+    @Volatile private var periodGeneration=0
     private var filter=ArchiveFilter()
     private var game:String?=null
     private var series: String?=null
@@ -33,16 +37,22 @@ class CatalogActivity:Activity() {
         val row=LinearLayout(this)
         input=EditText(this).apply { hint="Titel oder Spiel (lokal)"; setSingleLine() }
         row.addView(input,LinearLayout.LayoutParams(0,-2,1f))
-        row.addView(Ui.action(this,"Suchen") { game=null; series=null; reload(true) })
-        row.addView(Ui.action(this,"Filter") { ArchiveBrowser.dialog(this,filter) { filter=it; reload(true) } })
+        row.addView(Ui.action(this,"Suchen") { game=null; series=null; restartPeriod(); reload(true) })
+        row.addView(Ui.action(this,"Filter") { ArchiveBrowser.dialog(this,filter) {
+            filter=it; restartPeriod(); reload(true)
+            if(filter.year!=0 || filter.month!=0) loadSelectedPeriod()
+        } })
         row.addView(Ui.action(this,"Spiele") { chooseGame() })
         root.addView(row)
         val actions=LinearLayout(this)
         scan=Ui.action(this,"10 Seiten indexieren") { startScan(false) }
         actions.addView(scan,LinearLayout.LayoutParams(0,-2,1f))
         actions.addView(Ui.action(this,"Neueste prüfen") { startScan(true) },LinearLayout.LayoutParams(0,-2,1f))
-        actions.addView(Ui.action(this,"Alle lokal") { game=null; series=null; filter=ArchiveFilter(); input.setText(""); reload(true) })
+        actions.addView(Ui.action(this,"Alle lokal") { game=null; series=null; filter=ArchiveFilter(); input.setText(""); restartPeriod(); reload(true) })
         root.addView(actions)
+        onlinePeriod=Ui.action(this,"Zeitraum online laden") { loadSelectedPeriod() }
+        onlinePeriod.visibility=View.GONE
+        root.addView(onlinePeriod)
         status=Ui.label(this,"Lokaler Datenbestand",14f,Ui.muted)
         root.addView(status)
         list=ListView(this)
@@ -57,6 +67,9 @@ class CatalogActivity:Activity() {
         if(reset) offset=0
         val token=++generation; val q=input.text.toString(); val f=filter; val g=game; val s=series; val skip=offset
         more.isEnabled=false
+        onlinePeriod.visibility=if(filter.year!=0 || filter.month!=0) View.VISIBLE else View.GONE
+        onlinePeriod.isEnabled=!scanning && periodMore
+        onlinePeriod.text=if(scanning) "Archiv wird durchsucht …" else if(!periodMore) "Zeitraum geprüft" else if(periodPage==1) "Zeitraum online laden" else "Weitere Treffer online laden"
         worker.execute {
             val r=runCatching {
                 val videos=if(s==null) index.search(q,f,{library.position(it)},g,201,skip)
@@ -68,7 +81,7 @@ class CatalogActivity:Activity() {
                 if(isDestroyed || token!=generation) return@runOnUiThread
                 r.onSuccess { (count,items) ->
                     results=items.take(200)
-                    status.text="$count lokal indexiert • "+(g ?: "Alle Spiele")+(s?.let { " • $it" } ?: "")+" • "+f.label()+" • "+(if(results.isEmpty()) "Keine Treffer" else "Treffer "+(skip+1)+"–"+(skip+results.size))
+                    status.text="$count lokal indexiert • "+(g ?: "Alle Spiele")+(s?.let { " • $it" } ?: "")+" • "+f.label()+" • "+(if(results.isEmpty()) "Noch keine lokalen Treffer"+(if(periodMore && (f.year!=0 || f.month!=0)) " • Online-Suche verfügbar" else "") else "Treffer "+(skip+1)+"–"+(skip+results.size))
                     list.adapter=ArrayAdapter(this,android.R.layout.simple_list_item_1,results.map { v ->
                         val state=if(watch.completed(v.id)) " ✓" else if(library.position(v.id)>0) " ▶" else ""
                         v.title+state+"\n"+listOf(v.game,v.archiveDate).filter { it.isNotBlank() }.joinToString(" • ")
@@ -86,7 +99,7 @@ class CatalogActivity:Activity() {
                 if(isDestroyed) return@runOnUiThread
                 if(games.isEmpty()) { status.text="Noch keine Spiele indexiert"; return@runOnUiThread }
                 AlertDialog.Builder(this).setTitle("Spiele im lokalen Index").setItems(games.toTypedArray()) { _,i ->
-                    game=games[i]; series=null; input.setText(""); reload(true)
+                    game=games[i]; series=null; input.setText(""); restartPeriod(); reload(true)
                 }.setNegativeButton("Schließen",null).show()
             }
         }
@@ -101,9 +114,32 @@ class CatalogActivity:Activity() {
                 1 -> Toast.makeText(this,if(watch.add(v)) "Hinzugefügt" else "Schon enthalten oder voll",Toast.LENGTH_SHORT).show()
                 2 -> { library.favorite(v); reload(false) }
                 3 -> watch.choosePlaylist(this,v)
-                4 -> { game=v.game; series=part?.name; input.setText(""); reload(true) }
+                4 -> { game=v.game; series=part?.name; input.setText(""); restartPeriod(); reload(true) }
             }
         }.setNegativeButton("Schließen",null).show()
+    }
+    private fun restartPeriod() { periodGeneration++; periodPage=1; periodMore=true }
+    private fun loadSelectedPeriod() {
+        if(scanning || !periodMore || (filter.year==0 && filter.month==0)) return
+        val token=periodGeneration; val start=periodPage; val f=filter; val term=input.text.toString().trim()
+        scanning=true; scan.isEnabled=false; onlinePeriod.isEnabled=false; onlinePeriod.text="Zeitraum wird online gesucht …"
+        worker.execute {
+            val result=runCatching {
+                ArchiveBrowser.load(term,start,f,index,cancelled={ token!=periodGeneration },onProgress={ n,last ->
+                    runOnUiThread { if(!isDestroyed && token==periodGeneration) status.text=f.label()+" • Onlinearchiv Seite "+n+(last?.let { "/"+it } ?: "") }
+                }) { library.position(it) }
+            }
+            runOnUiThread {
+                if(isDestroyed) return@runOnUiThread
+                scanning=false; scan.isEnabled=true
+                if(token==periodGeneration) result.onSuccess { batch ->
+                    periodPage=batch.nextPage; periodMore=batch.hasNext
+                    if(batch.videos.isEmpty() && !batch.hasNext) Toast.makeText(this,"Keine passenden Videos im geprüften Zeitraum",Toast.LENGTH_LONG).show()
+                }.onFailure { Toast.makeText(this,"Online-Suche: "+(it.message ?: "Fehler"),Toast.LENGTH_LONG).show() }
+                reload(true)
+                if(token!=periodGeneration && (filter.year!=0 || filter.month!=0)) loadSelectedPeriod()
+            }
+        }
     }
     private fun startScan(latest:Boolean) {
         if(scanning) return

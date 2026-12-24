@@ -10,7 +10,7 @@ import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
 
 data class Video(val id: String, val title: String, val thumbnail: String, val playlist: String, val seconds: Long, val game: String = "", val archiveDate: String = "")
-data class VideoPage(val videos: List<Video>, val hasNext: Boolean)
+data class VideoPage(val videos: List<Video>, val hasNext: Boolean, val currentPage:Int?=null, val lastPage:Int?=null)
 
 object GronkhApi {
     private const val base = "https://backend.gronkh.tv/v3/"
@@ -35,7 +35,7 @@ object GronkhApi {
         .followSslRedirects(false)
         .addInterceptor { chain ->
             val request = chain.request().newBuilder()
-                .header("User-Agent", "StreamVault/1.0 (Android; unofficial client)")
+                .header("User-Agent", "StreamVault/1.0.1 (Android; unofficial client)")
                 .header("Origin", "https://gronkh.tv")
                 .header("Referer", "https://gronkh.tv/").build()
             chain.proceed(request)
@@ -95,10 +95,13 @@ object GronkhApi {
             val title = item.text("title").ifBlank { "Stream " + item.text("episode") }
             val image = safeUrl(urls?.text("thumbnail").orEmpty().ifBlank { item.text("preview_url") })
             val playlist = safeUrl(urls?.text("playlist").orEmpty().ifBlank { base + "videos/" + id + "/playlist" })
-            Video(id,title,image,playlist,item.optLong("video_length",item.optJSONObject("meta")?.optLong("duration") ?: 0),item.optJSONObject("category")?.text("title").orEmpty().ifBlank { item.optJSONObject("game")?.text("name").orEmpty() },runCatching { java.time.LocalDate.parse(item.text("created_at").take(10)).toString() }.getOrDefault(""))
+            Video(id,title,image,playlist,item.optLong("video_length",item.optJSONObject("meta")?.optLong("duration") ?: 0),item.optJSONObject("category")?.text("title").orEmpty().ifBlank { item.optJSONObject("game")?.text("name").orEmpty() },ArchiveDates.normalize(item.text("created_at"),item.text("public_release_on")))
         }
         val meta = root.optJSONObject("meta")
-        return VideoPage(results, meta?.let { it.optInt("current_page",page) < it.optInt("last_page",page) } ?: (items.length() >= 20))
+        val current=meta?.optInt("current_page",0)?.takeIf { it>0 }
+        val last=meta?.optInt("last_page",0)?.takeIf { it>0 }
+        val hasNext=if(current!=null && last!=null) current<last else items.length()>=20
+        return VideoPage(results,hasNext,current,last)
     }
     private fun jsonUrl(node: Any?): String {
         if (node is JSONObject) {

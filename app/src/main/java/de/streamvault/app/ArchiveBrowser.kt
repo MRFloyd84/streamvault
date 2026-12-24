@@ -29,26 +29,72 @@ data class ArchiveFilter(val year:Int=0,val month:Int=0,val oldest:Boolean=false
 }
 data class ArchiveBatch(val videos:List<Video>,val nextPage:Int,val hasNext:Boolean,val scanned:Int,val undated:Int)
 object ArchiveBrowser {
-    fun load(query:String,start:Int,filter:ArchiveFilter,index:ArchiveIndex,position:(String)->Long):ArchiveBatch {
+    fun load(query:String,start:Int,filter:ArchiveFilter,index:ArchiveIndex,
+             cancelled:()->Boolean={false},onProgress:(Int,Int?)->Unit={_,_->},position:(String)->Long):ArchiveBatch {
         var next=start
         var more=true
         var scanned=0
         var undated=0
         val seen=mutableSetOf<String>()
         val matches=linkedMapOf<String,Video>()
-        val limit=if(filter.filtered) 8 else 1
-        for(i in 0 until limit) {
-            if(Thread.currentThread().isInterrupted) throw InterruptedException()
-            val page=GronkhApi.archive(query,next,filter.oldest)
+        val cache=linkedMapOf<Int,VideoPage>()
+        val window=ArchiveDateWindow.from(filter)
+        var ordered=window!=null
+        fun fetch(number:Int):VideoPage {
+            if(Thread.currentThread().isInterrupted || cancelled()) throw InterruptedException()
+            cache[number]?.let { return it }
+            if(scanned>0) Thread.sleep(300)
+            if(cancelled()) throw InterruptedException()
+            onProgress(number,cache.values.firstOrNull()?.lastPage)
+            val page=GronkhApi.archive(query,number,filter.oldest)
             runCatching { index.put(page.videos) }
             scanned++
+            undated+=page.videos.count { it.archiveDate.isBlank() }
+            cache[number]=page
+            // Cross-check server page numbering, per-page sort and probe boundaries.
+            if(window!=null && ordered) {
+                if(page.currentPage!=null && page.currentPage!=number || window.relation(page.videos,filter.oldest)==null)
+                    ordered=false
+                if(ordered) {
+                    val sorted=cache.toSortedMap().values.toList()
+                    if(sorted.zipWithNext().any { (a,b) ->
+                        val end=a.videos.lastOrNull()?.archiveDate.orEmpty()
+                        val first=b.videos.firstOrNull()?.archiveDate.orEmpty()
+                        end.isBlank() || first.isBlank() || if(filter.oldest) end>first else end<first
+                    }) ordered=false
+                }
+            }
+            return page
+        }
+        val first=fetch(start)
+        if(window!=null && start==1 && ordered && first.lastPage!=null && window.relation(first.videos,filter.oldest)==PageRelation.BEFORE) {
+            val candidate=ArchivePageSeek.firstCandidate(first.lastPage) { n ->
+                val data=fetch(n)
+                if(ordered) window.relation(data.videos,filter.oldest) else null
+            }
+            if(candidate!=null && ordered) next=candidate
+        }
+        // A date filter without a trustworthy sort scans further automatically instead
+        // of declaring no matches after the first eight pages. Keep the work bounded.
+        val limit=when {
+            !filter.filtered -> 1
+            filter.year!=0 || filter.month!=0 -> 60
+            else -> 8
+        }
+        var processed=0
+        while(processed<limit) {
+            val last=first.lastPage
+            if(last!=null && next>last) { more=false; break }
+            val page=fetch(next)
+            if(window!=null && ordered && window.relation(page.videos,filter.oldest)==PageRelation.AFTER) {
+                more=false
+                break
+            }
             val fresh=page.videos.filter { seen.add(it.id) }
-            undated+=fresh.count { it.archiveDate.isBlank() }
             fresh.filter { filter.accepts(it,position(it.id)) }.forEach { matches[it.id]=it }
-            next++
+            processed++; next++
             more=page.hasNext && fresh.isNotEmpty()
             if(!more || matches.size>=20) break
-            if(i+1<limit) Thread.sleep(150)
         }
         return ArchiveBatch(matches.values.toList(),next,more,scanned,undated)
     }
@@ -69,7 +115,7 @@ object ArchiveBrowser {
         val duration=choice("Videolänge",listOf("Alle Längen","Unter 2 Stunden","2 bis unter 6 Stunden","Ab 6 Stunden"),current.duration)
         val viewing=choice("Wiedergabefortschritt",listOf("Alle Videos","Kein gespeicherter Fortschritt","Angefangen"),current.viewing)
         layout.addView(TextView(activity).apply {
-            text="Archivdatum laut Anbieter; nicht zwingend das ursprüngliche Streamdatum. Bei Filtern werden weitere Archivseiten in begrenzten Gruppen geprüft."
+            text="Archivdatum laut Anbieter; nicht zwingend das ursprüngliche Streamdatum. Bei Jahresfiltern wird der Zeitraum gezielt im Onlinearchiv gesucht. Im lokalen Index werden nur bereits gespeicherte Metadaten durchsucht."
             textSize=12f; setPadding(0,12,0,0)
         })
         val scroll=ScrollView(activity).apply { addView(layout) }

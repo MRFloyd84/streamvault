@@ -37,7 +37,7 @@ class MainActivity : Activity() {
     private var loading=false
     private var hasNext=true
     private var failed=false
-    private var generation=0
+    @Volatile private var generation=0
     private var archiveFilter=ArchiveFilter()
     private var scannedPages=0
     private var undated=0
@@ -126,7 +126,7 @@ class MainActivity : Activity() {
         status.text=when {
             tab==0 && loading -> "Archiv wird durchsucht …"
             tab==0 && failed -> "Archiv nicht erreichbar • erneut versuchen"
-            tab==0 -> (if(query.isBlank()) archiveFilter.label() else "Suche: "+query+" • "+archiveFilter.label())+" • "+visible.size+" Treffer"+(if(archiveFilter.filtered) " • "+scannedPages+" Seiten"+(if(undated>0 && (archiveFilter.year!=0 || archiveFilter.month!=0)) " • "+undated+" ohne Datum" else "")+(if(!hasNext) " • Ende" else " • Weitere möglich") else "")
+            tab==0 -> (if(query.isBlank()) archiveFilter.label() else "Suche: "+query+" • "+archiveFilter.label())+" • "+(if(archiveFilter.filtered && visible.isEmpty() && hasNext) "Noch keine passenden Treffer" else visible.size.toString()+" Treffer")+(if(archiveFilter.filtered) " • "+scannedPages+" Seiten"+(if(undated>0 && (archiveFilter.year!=0 || archiveFilter.month!=0)) " • "+undated+" ohne Datum" else "")+(if(!hasNext) " • Ende" else " • Weitere möglich") else "")
             visible.isEmpty() -> tabs[tab]+" • Noch keine Videos"
             else -> tabs[tab]+"  •  "+visible.size
         }
@@ -144,7 +144,13 @@ class MainActivity : Activity() {
         val token=generation; val requested=page; val term=query; val filter=archiveFilter
         loading=true; failed=false; refresh()
         worker.execute {
-            val result=runCatching { ArchiveBrowser.load(term,requested,filter,ArchiveIndex.get(this)) { library.position(it) } }
+            val result=runCatching {
+                ArchiveBrowser.load(term,requested,filter,ArchiveIndex.get(this),cancelled={ token!=generation },onProgress={ number,last ->
+                    runOnUiThread {
+                        if(!isDestroyed && token==generation && tab==0) status.text=filter.label()+" • Seite "+number+(last?.let { "/"+it } ?: "")+" wird geprüft …"
+                    }
+                }) { library.position(it) }
+            }
             runOnUiThread {
                 if(isDestroyed || token!=generation) return@runOnUiThread
                 loading=false
@@ -233,12 +239,12 @@ class MainActivity : Activity() {
     }
     private fun settings() {
         val options=arrayOf("App-Updates prüfen","Bibliothek sichern (JSON)","Bibliothek wiederherstellen (JSON)","Über StreamVault")
-        AlertDialog.Builder(this).setTitle("StreamVault 1.0.0").setItems(options) { _,which ->
+        AlertDialog.Builder(this).setTitle("StreamVault 1.0.1").setItems(options) { _,which ->
             when(which) {
                 0 -> updater.check()
                 1 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"streamvault-backup.json"),101)
                 2 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),102)
-                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 1.0.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
+                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 1.0.1\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
             }
         }.show()
     }
