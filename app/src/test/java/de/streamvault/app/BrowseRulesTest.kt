@@ -22,7 +22,9 @@ class BrowseRulesTest {
         assertEquals(2,BrowseRules.startTab(2,2))
         assertEquals(0,BrowseRules.startTab(9,3))
         assertEquals(0,BrowseRules.startTab(2,-1))
-        assertEquals(3,BrowseRules.startTab(2,50))
+        assertEquals(4,BrowseRules.startTab(2,50))
+        assertEquals(4,BrowseRules.startTab(3,0))
+        assertEquals(4,BrowseRules.startTab(2,4))
     }
     @Test fun resumedRewatchTakesPrecedenceOverCompletedStatus() {
         assertEquals("",BrowseRules.viewingLabel(0L,false))

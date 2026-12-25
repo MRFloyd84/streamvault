@@ -1,3 +1,12 @@
+# StreamVault 1.2.0 – neues Design und Gronkh YouTube
+
+- TV: dunkle Seitenleiste mit Startseite, Gronkh.tv, Twitch und YouTube; persönliche Bereiche Weiterschauen, Favoriten, Verlauf. Startseite zeigt die letzte angefangene Gronkh.tv-Aufzeichnung und neueste Archivvideos; bisher gewählte Startpräferenz bleibt wirksam. Ohne bereits gesetzte Startpräferenz ist die neue Startseite Standard.
+- Mobile Oberfläche: kompakte Quellenleiste und direkter Wiedereinstieg in das letzte Gronkh.tv-Video.
+- YouTube: ausschließlich offizieller Hauptkanal UCYJ61XIK64sp6ZFFS8sctxw. Öffentliche Feed-Uploads ohne Google-Schlüssel; optional eigener Data-API-v3-Schlüssel für ältere Uploads, paginierte Suche und Jahresfilter. Ohne Schlüssel gelten Filter nur für aktuelle Feed-Treffer. YouTube-Suche kann begrenzt sein. Serien-Titelsuche nur bei erkennbarer Nummerierung, keine vollständige automatische Serienbibliothek.
+- Offizieller YouTube-IFrame-Player mit App-ID als Referrer, keine Stream-Extraktion oder Werbeblockierung. YouTube-App als jederzeit wählbare Alternative. YouTube selbst kann im offiziellen Player weitere Empfehlungen anzeigen; StreamVault katalogisiert nur den Hauptkanal.
+- Separate lokale YouTube-Favoriten, Verlauf und Fortschritt (nur eingebetteter Player). Keine Übernahme oder Zusammenführung mit Gronkh.tv-IDs. Abgelaufene Metadaten werden bei Zugriff aus dem lokalen Speicher entfernt. Google-Schlüssel nur lokal; kein Schlüssel im Repository.
+- Kumulatives Update ab älteren signierten StreamVault-Versionen mit identischer App-ID und höherem versionCode. Twitch-Anmeldung aus 1.0.2 und Jahresfilter bleiben unverändert. Praktische TV-, Twitch- und YouTube-Player-Tests ausstehend; keine Zusage für Premium-Werbungsfreiheit im Embed.
+
 # StreamVault 1.1.0 – komfortabler durchs Archiv
 
 - Google TV: wählbarer Startbereich (Archiv, Weiterschauen oder letzter Bereich), direkter Fortsetzen-Button mit zuletzt angefangenem Video. Standard bleibt Archiv. Beim Start außerhalb des Archivs wird die Online-Abfrage erst beim Öffnen des Archivs gestartet.

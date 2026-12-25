@@ -17,7 +17,8 @@ object BrowseRules {
     }
     fun startTab(mode:Int,last:Int):Int = when(mode) {
         1 -> 1
-        2 -> last.coerceIn(0,3)
+        2 -> last.coerceIn(0,4)
+        3 -> 4
         else -> 0
     }
     fun viewingLabel(position:Long,completed:Boolean):String = when {
@@ -52,12 +53,12 @@ class BrowsePreferences(context:Context) {
             }
         }.setNegativeButton("Schließen",null).show()
     }
-    fun tvStartTab()=BrowseRules.startTab(prefs.getInt("tv_start_mode",0),prefs.getInt("tv_last_tab",0))
-    fun rememberTvTab(tab:Int) { prefs.edit().putInt("tv_last_tab",tab.coerceIn(0,3)).apply() }
+    fun tvStartTab()=BrowseRules.startTab(prefs.getInt("tv_start_mode",3),prefs.getInt("tv_last_tab",4))
+    fun rememberTvTab(tab:Int) { prefs.edit().putInt("tv_last_tab",tab.coerceIn(0,4)).apply() }
     fun showTvStart(activity:Activity) {
-        val choices=arrayOf("Archiv (Standard)","Weiterschauen","Zuletzt geöffneter Bereich")
+        val choices=arrayOf("Gronkh.tv-Archiv","Weiterschauen","Zuletzt geöffneter Bereich","Startseite (Standard)")
         AlertDialog.Builder(activity).setTitle("StreamVault beim Start")
-            .setSingleChoiceItems(choices,prefs.getInt("tv_start_mode",0).coerceIn(0,2)) { d,i ->
+            .setSingleChoiceItems(choices,prefs.getInt("tv_start_mode",3).coerceIn(0,3)) { d,i ->
                 prefs.edit().putInt("tv_start_mode",i).apply()
                 d.dismiss()
                 android.widget.Toast.makeText(activity,"Startbereich für den nächsten App-Start gespeichert.",android.widget.Toast.LENGTH_SHORT).show()

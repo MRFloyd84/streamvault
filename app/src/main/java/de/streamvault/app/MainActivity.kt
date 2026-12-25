@@ -32,6 +32,8 @@ class MainActivity : Activity() {
     private lateinit var searchBar:LinearLayout
     private lateinit var nav:LinearLayout
     private lateinit var footer:TextView
+    private lateinit var resumePanel:LinearLayout
+    private lateinit var resumeTitle:TextView
     private var tab=0
     private var archiveRequested=false
     private var page=1
@@ -59,12 +61,24 @@ class MainActivity : Activity() {
         val header=row()
         val brand=column()
         brand.addView(text("STREAMVAULT",25f,Ui.gold,true))
-        brand.addView(text("Gronkh.tv  •  Inoffiziell",12f,Ui.muted))
+        brand.addView(text("Gronkh-Mediathek • Inoffiziell",12f,Ui.muted))
         header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(Ui.action(this,"Twitch") { startActivity(Intent(this,TwitchActivity::class.java)) })
         header.addView(Ui.action(this,"☰") { extras() })
         header.addView(Ui.action(this,"⚙") { settings() }.apply { contentDescription="Einstellungen" },LinearLayout.LayoutParams(dp(54),dp(48)))
         root.addView(header)
+        val sources=row().apply { setPadding(0,dp(9),0,dp(2)) }
+        sources.addView(Ui.action(this,"Gronkh.tv",true) { if(tab!=0) { tab=0; navigation(); refresh(); if(!archiveRequested) load(true) } },LinearLayout.LayoutParams(0,dp(45),1f))
+        sources.addView(Ui.action(this,"Twitch") { startActivity(Intent(this,TwitchActivity::class.java)) }.apply { setTextColor(0xFFB88CFF.toInt()) },LinearLayout.LayoutParams(0,dp(45),1f).apply { leftMargin=dp(6) })
+        sources.addView(Ui.action(this,"YouTube") { startActivity(Intent(this,YoutubeActivity::class.java)) }.apply { setTextColor(0xFFFF7676.toInt()) },LinearLayout.LayoutParams(0,dp(45),1f).apply { leftMargin=dp(6) })
+        root.addView(sources)
+        resumePanel=row().apply { background=Ui.shape(this@MainActivity,Ui.panel,12); setPadding(dp(9),dp(5),dp(6),dp(5)); visibility=View.GONE }
+        val resumeCopy=column()
+        resumeCopy.addView(text("WEITERSCHAUEN",11f,Ui.gold,true))
+        resumeTitle=text("",14f,Color.WHITE,true).apply { maxLines=2; ellipsize=TextUtils.TruncateAt.END }
+        resumeCopy.addView(resumeTitle)
+        resumePanel.addView(resumeCopy,LinearLayout.LayoutParams(0,-2,1f))
+        resumePanel.addView(Ui.action(this,"▶ Weiter",true) { library.all().firstOrNull { library.position(it.video.id)>0 }?.video?.let { open(it) } })
+        root.addView(resumePanel,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(7) })
         searchBar=row().apply { setPadding(0,dp(14),0,dp(8)) }
         search=EditText(this).apply {
             hint="Streams suchen"; setHintTextColor(Ui.muted); setTextColor(Color.WHITE)
@@ -118,6 +132,9 @@ class MainActivity : Activity() {
         }
     }
     private fun refresh() {
+        val resume=if(tab==0) library.all().firstOrNull { library.position(it.video.id)>0 }?.video else null
+        resumePanel.visibility=if(resume!=null) View.VISIBLE else View.GONE
+        if(resume!=null) resumeTitle.text=resume.title
         filterButton.visibility=if(tab==0) View.VISIBLE else View.GONE
         filterButton.text=if(archiveFilter.filtered || archiveFilter.oldest) "Filter • aktiv" else "Filter"
         visible.clear()
@@ -252,12 +269,12 @@ class MainActivity : Activity() {
     }
     private fun settings() {
         val options=arrayOf("App-Updates prüfen","Bibliothek sichern (JSON)","Bibliothek wiederherstellen (JSON)","Über StreamVault")
-        AlertDialog.Builder(this).setTitle("StreamVault 1.1.0").setItems(options) { _,which ->
+        AlertDialog.Builder(this).setTitle("StreamVault 1.2.0").setItems(options) { _,which ->
             when(which) {
                 0 -> updater.check()
                 1 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"streamvault-backup.json"),101)
                 2 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),102)
-                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 1.1.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
+                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 1.2.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
             }
         }.show()
     }

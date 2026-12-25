@@ -1,0 +1,139 @@
+package de.streamvault.app
+
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import org.w3c.dom.Element
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.net.URI
+import java.time.Instant
+import java.time.LocalDate
+import java.util.concurrent.TimeUnit
+import javax.xml.parsers.DocumentBuilderFactory
+
+data class YtVideo(val id:String,val title:String,val thumbnail:String,val published:String)
+data class YtPage(val videos:List<YtVideo>,val next:String?=null,val remote:Boolean=false)
+object YtRules {
+    const val CHANNEL="UCYJ61XIK64sp6ZFFS8sctxw"
+    const val CHANNEL_URL="https://www.youtube.com/channel/"+CHANNEL
+    const val FEED="https://www.youtube.com/xml/feeds/videos.xml?channel_id="+CHANNEL
+    fun validId(id:String)=id.matches(Regex("[A-Za-z0-9_-]{11}"))
+    fun safeThumbnail(raw:String):String {
+        val uri=runCatching { URI(raw) }.getOrNull() ?: return ""
+        val host=uri.host?.lowercase(java.util.Locale.ROOT) ?: return ""
+        return if(uri.scheme=="https" && uri.rawUserInfo==null && uri.port in listOf(-1,443) &&
+            (host=="ytimg.com" || host.endsWith(".ytimg.com"))) raw else ""
+    }
+    fun date(raw:String):String=runCatching { Instant.parse(raw).toString().substring(0,10) }.getOrDefault("")
+    fun matches(v:YtVideo,query:String,year:Int)=v.title.contains(query.trim(),ignoreCase=true) &&
+        (year==0 || v.published.startsWith(year.toString()+"-"))
+    fun yearValid(year:Int)=year==0 || year in 2005..LocalDate.now().year
+    fun parseFeed(bytes:ByteArray):List<YtVideo> {
+        require(bytes.size<=2_000_000) { "YouTube-Feed zu groß" }
+        val raw=bytes.toString(Charsets.UTF_8)
+        require(!raw.contains("<!DOCTYPE",true) && !raw.contains("<!ENTITY",true) && !raw.contains('\u0000')) { "Ungültiger XML-Feed" }
+        val factory=DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware=true
+            isExpandEntityReferences=false
+        }
+        val doc=factory.newDocumentBuilder().parse(ByteArrayInputStream(bytes))
+        val atom="http://www.w3.org/2005/Atom"
+        val yt="http://www.youtube.com/xml/schemas/2015"
+        val media="http://search.yahoo.com/mrss/"
+        require(doc.documentElement.localName=="feed" && doc.documentElement.namespaceURI==atom) { "Ungültiger YouTube-Feed" }
+        val entries=doc.getElementsByTagNameNS(atom,"entry")
+        val results=linkedMapOf<String,YtVideo>()
+        for(i in 0 until entries.length) {
+            val e=entries.item(i) as? Element ?: continue
+            fun field(ns:String,name:String)=e.getElementsByTagNameNS(ns,name).item(0)?.textContent.orEmpty().trim()
+            val id=field(yt,"videoId")
+            if(field(yt,"channelId")!=CHANNEL || !validId(id)) continue
+            val title=field(atom,"title")
+            if(title.isBlank()) continue
+            val thumb=(e.getElementsByTagNameNS(media,"thumbnail").item(0) as? Element)?.getAttribute("url").orEmpty()
+            results[id]=YtVideo(id,title,safeThumbnail(thumb),date(field(atom,"published")))
+        }
+        return results.values.sortedByDescending { it.published }
+    }
+}
+
+object YoutubeApi {
+    private val http=OkHttpClient.Builder().connectTimeout(12,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS)
+        .followRedirects(false).followSslRedirects(false).build()
+    private fun get(url:String):ByteArray {
+        val req=Request.Builder().url(url).header("User-Agent","StreamVault/1.2.0 (Android)").build()
+        http.newCall(req).execute().use { r ->
+            if(!r.isSuccessful) error("YouTube-Anfrage: HTTP "+r.code)
+            val body=r.body ?: error("Leere YouTube-Antwort")
+            if(body.contentLength()>2_000_000L) error("YouTube-Antwort zu groß")
+            val out=ByteArrayOutputStream()
+            body.byteStream().use { stream ->
+                val buffer=ByteArray(8192)
+                while(true) { val n=stream.read(buffer); if(n<0) break
+                    if(out.size()+n>2_000_000) error("YouTube-Antwort zu groß")
+                    out.write(buffer,0,n)
+                }
+            }
+            return out.toByteArray()
+        }
+    }
+    fun feed():YtPage=YtPage(YtRules.parseFeed(get(YtRules.FEED)))
+    private fun api(key:String,method:String,params:Map<String,String>):JSONObject {
+        require(key.matches(Regex("[A-Za-z0-9_-]{20,120}"))) { "Ungültiger API-Schlüssel" }
+        val url=("https://www.googleapis.com/youtube/v3/"+method).toHttpUrl().newBuilder()
+            .addQueryParameter("key",key).apply { params.forEach { (k,v) -> addQueryParameter(k,v) } }.build()
+        // Never log the URL or exception text; it contains the local API key.
+        return try { JSONObject(get(url.toString()).toString(Charsets.UTF_8)) }
+        catch(e:Exception) {
+            val code=Regex("HTTP (\\d{3})").find(e.message.orEmpty())?.groupValues?.getOrNull(1)
+            error(if(code!=null) "YouTube Data API: HTTP "+code+" • Schlüssel, Kontingent oder Internet prüfen." else "YouTube Data API nicht erreichbar.")
+        }
+    }
+    private fun entries(j:JSONObject):List<JSONObject> {
+        val items=j.optJSONArray("items") ?: return emptyList()
+        return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
+    }
+    private fun snippetVideo(id:String,s:JSONObject):YtVideo? {
+        if(!YtRules.validId(id) || s.optString("channelId")!=YtRules.CHANNEL) return null
+        val title=s.optString("title").takeIf { it.isNotBlank() } ?: return null
+        val thumbs=s.optJSONObject("thumbnails")
+        val thumb=listOf("high","medium","default").firstNotNullOfOrNull { name ->
+            thumbs?.optJSONObject(name)?.optString("url")?.let { YtRules.safeThumbnail(it) }?.takeIf { it.isNotEmpty() }
+        }.orEmpty()
+        return YtVideo(id,title,thumb,YtRules.date(s.optString("publishedAt")))
+    }
+    fun archive(key:String,query:String,year:Int,page:String?):YtPage {
+        require(YtRules.yearValid(year))
+        val params=linkedMapOf("part" to "snippet","maxResults" to "50")
+        page?.takeIf { it.isNotBlank() }?.let { params["pageToken"]=it }
+        val result:JSONObject
+        val videos:List<YtVideo>
+        if(query.isNotBlank() || year!=0) {
+            params["channelId"]=YtRules.CHANNEL; params["type"]="video"; params["order"]="date"
+            if(query.isNotBlank()) params["q"]=query.take(200)
+            if(year!=0) { params["publishedAfter"]="${year}-01-01T00:00:00Z"; params["publishedBefore"]="${year+1}-01-01T00:00:00Z" }
+            result=api(key,"search",params)
+            videos=entries(result).mapNotNull { item ->
+                snippetVideo(item.optJSONObject("id")?.optString("videoId").orEmpty(),item.optJSONObject("snippet") ?: return@mapNotNull null)
+            }
+        } else {
+            val channel=entries(api(key,"channels",mapOf("part" to "contentDetails","id" to YtRules.CHANNEL))).firstOrNull { it.optString("id")==YtRules.CHANNEL }
+            val upload=channel?.optJSONObject("contentDetails")?.optJSONObject("relatedPlaylists")?.optString("uploads").orEmpty()
+            require(upload.isNotBlank()) { "Upload-Liste des Hauptkanals nicht verfügbar." }
+            params["part"]="snippet,contentDetails"; params["playlistId"]=upload
+            result=api(key,"playlistItems",params)
+            videos=entries(result).mapNotNull { item ->
+                val s=item.optJSONObject("snippet") ?: return@mapNotNull null
+                if(s.optString("videoOwnerChannelId")!=YtRules.CHANNEL) return@mapNotNull null
+                // playlist-item snippet.channelId identifies the playlist owner; verify both.
+                val id=item.optJSONObject("contentDetails")?.optString("videoId").orEmpty()
+                val v=snippetVideo(id,s) ?: return@mapNotNull null
+                val published=YtRules.date(item.optJSONObject("contentDetails")?.optString("videoPublishedAt").orEmpty())
+                if(published.isNotEmpty()) v.copy(published=published) else v
+            }
+        }
+        return YtPage(videos.distinctBy { it.id },result.optString("nextPageToken").takeIf { it.isNotBlank() },true)
+    }
+}

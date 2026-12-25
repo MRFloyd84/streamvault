@@ -33,7 +33,7 @@ class TvActivity : Activity() {
     private lateinit var more:TextView
     private lateinit var options:TextView
     private var selectedId:String?=null
-    private val selectedByTab=arrayOfNulls<String>(4)
+    private val selectedByTab=arrayOfNulls<String>(5)
     private var archiveRequested=false
     private var tab=0
     private var page=1
@@ -46,7 +46,21 @@ class TvActivity : Activity() {
     private var scannedPages=0
     private var undated=0
     private lateinit var filterButton:TextView
-    private val tabs=listOf("Archiv","Weiterschauen","Favoriten","Verlauf")
+    private val tabs=listOf("Gronkh.tv","Weiterschauen","Favoriten","Verlauf","Startseite")
+    private val homeLatest=mutableListOf<Video>()
+    private var homeRequested=false
+    private var homeLoading=false
+    private var homeFailed=false
+    private lateinit var heading:TextView
+    private lateinit var hero:LinearLayout
+    private lateinit var heroImage:ImageView
+    private lateinit var heroTitle:TextView
+    private lateinit var heroMeta:TextView
+    private val railDp get()=if(resources.configuration.screenWidthDp<850) 148 else 184
+    private val contentDp get()=(resources.configuration.screenWidthDp-railDp-52).coerceAtLeast(300)
+    private val columns get()=if(contentDp>=980) 4 else if(contentDp>=610) 3 else 2
+    private fun latestResume()=library.all().firstOrNull { library.position(it.video.id)>0 }?.video
+    private fun focusTab() { nav.findViewWithTag<View>("tab:"+tab)?.requestFocus() }
     private fun dp(n:Int)=Ui.dp(this,n)
     private fun row()=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
     private fun col()=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
@@ -63,41 +77,61 @@ class TvActivity : Activity() {
     }
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
-        tab=(state?.getInt("tab") ?: browse.tvStartTab()).coerceIn(0,3)
+        tab=(state?.getInt("tab") ?: browse.tvStartTab()).coerceIn(0,4)
         query=state?.getString("query").orEmpty()
         archiveFilter=BrowsePreferences.restoreFilter(state)
         for(i in selectedByTab.indices) selectedByTab[i]=state?.getString("selected_tab_"+i)
         selectedId=state?.getString("selected") ?: selectedByTab[tab]
         browse.rememberTvTab(tab)
-        val root=col().apply { setBackgroundColor(Ui.bg); setPadding(dp(32),dp(20),dp(32),dp(16)) }
+        val shell=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; setBackgroundColor(Ui.bg); setPadding(dp(12),dp(12),dp(12),dp(10)) }
+        val rail=col().apply { background=Ui.shape(this@TvActivity,0xFF151C27.toInt(),14); setPadding(dp(9),dp(11),dp(9),dp(10)) }
+        rail.addView(label("STREAMVAULT",if(railDp<160) 15f else 19f,Ui.gold,true))
+        rail.addView(label("Gronkh-Mediathek",11f,Ui.muted))
+        val navScroll=ScrollView(this).apply { isFillViewport=false; isVerticalScrollBarEnabled=false }
+        nav=col().apply { setPadding(0,dp(9),0,dp(4)) }
+        navScroll.addView(nav,FrameLayout.LayoutParams(-1,-2))
+        rail.addView(navScroll,LinearLayout.LayoutParams(-1,0,1f))
+        rail.addView(label("Inoffizieller Client",11f,Ui.muted))
+        shell.addView(rail,LinearLayout.LayoutParams(dp(railDp),-1))
+        val root=col().apply { setPadding(dp(14),0,dp(2),0) }
+        shell.addView(root,LinearLayout.LayoutParams(0,-1,1f))
         val header=row()
-        val brand=col()
-        brand.addView(label("STREAMVAULT",27f,Ui.gold,true))
-        brand.addView(label("TV EDITION  •  Gronkh.tv  •  Inoffiziell",12f,Ui.muted))
-        header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(button("Suche") { search() },LinearLayout.LayoutParams(dp(100),dp(48)))
-        header.addView(button("Twitch") { startActivity(Intent(this,TwitchActivity::class.java)) },LinearLayout.LayoutParams(dp(100),dp(48)).apply { leftMargin=dp(10) })
-        header.addView(button("Extras") { extras() },LinearLayout.LayoutParams(dp(108),dp(48)).apply { leftMargin=dp(10) })
-        header.addView(button("Info") { info() },LinearLayout.LayoutParams(dp(86),dp(48)).apply { leftMargin=dp(10) })
+        heading=label(tabs[tab],26f,Color.WHITE,true).apply { maxLines=1; ellipsize=TextUtils.TruncateAt.END }
+        header.addView(heading,LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(button("Suche") { search() },LinearLayout.LayoutParams(dp(85),dp(45)))
+        header.addView(button("Extras") { extras() },LinearLayout.LayoutParams(dp(90),dp(45)).apply { leftMargin=dp(6) })
+        header.addView(button("Info") { info() },LinearLayout.LayoutParams(dp(70),dp(45)).apply { leftMargin=dp(6) })
         root.addView(header)
-        nav=row().apply { setPadding(0,dp(14),0,dp(10)) }
-        root.addView(nav)
-        val section=row()
-        status=label("Archiv wird geladen …",16f,Ui.muted,true)
-        section.addView(status,LinearLayout.LayoutParams(0,-2,1f))
+        hero=row().apply {
+            background=Ui.shape(this@TvActivity,Ui.panel,14); setPadding(dp(7),dp(7),dp(7),dp(7)); visibility=View.GONE
+        }
+        heroImage=ImageView(this).apply { scaleType=ImageView.ScaleType.CENTER_CROP; background=Ui.shape(this@TvActivity,Ui.bg,8); clipToOutline=true }
+        hero.addView(heroImage,LinearLayout.LayoutParams(dp(128),dp(76)))
+        val heroCopy=col().apply { setPadding(dp(10),0,dp(10),0) }
+        heroCopy.addView(label("WEITERSCHAUEN • GRONKH.TV",11f,Ui.gold,true))
+        heroTitle=label("",16f,Color.WHITE,true).apply { maxLines=2; ellipsize=TextUtils.TruncateAt.END }
+        heroMeta=label("",12f,Ui.muted)
+        heroCopy.addView(heroTitle); heroCopy.addView(heroMeta)
+        hero.addView(heroCopy,LinearLayout.LayoutParams(0,-2,1f))
+        hero.addView(button("▶ Weiter",true) { latestResume()?.let { open(it) } },LinearLayout.LayoutParams(dp(110),dp(48)))
+        root.addView(hero,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(8) })
+        status=label("Archiv wird geladen …",15f,Ui.muted,true).apply { maxLines=2; ellipsize=TextUtils.TruncateAt.END; setPadding(0,dp(8),0,dp(3)) }
+        root.addView(status)
+        val section=row().apply { gravity=Gravity.END }
         filterButton=button("Filter") { ArchiveBrowser.dialog(this,archiveFilter) { f -> archiveFilter=f; selectedId=null; load(true) } }
-        section.addView(filterButton,LinearLayout.LayoutParams(dp(132),dp(44)))
+        section.addView(filterButton,LinearLayout.LayoutParams(dp(110),dp(44)))
         options=button("Video-Optionen") { selectedVideo()?.let { videoOptions(it) } ?: Toast.makeText(this,"Zuerst ein Video auswählen.",Toast.LENGTH_SHORT).show() }
-        section.addView(options,LinearLayout.LayoutParams(dp(152),dp(44)))
+        section.addView(options,LinearLayout.LayoutParams(dp(145),dp(44)).apply { leftMargin=dp(6) })
         more=button("Weitere") {
-            if(tab==1) visible.firstOrNull()?.let { open(it) }
+            if(tab==4) loadHome(true)
+            else if(tab==1) visible.firstOrNull()?.let { open(it) }
             else if(tab==0 && !loading && hasNext) load(false) else if(tab==0 && !loading) load(true)
         }
-        section.addView(more,LinearLayout.LayoutParams(dp(140),dp(44)).apply { leftMargin=dp(8) })
+        section.addView(more,LinearLayout.LayoutParams(dp(128),dp(44)).apply { leftMargin=dp(6) })
         root.addView(section)
         grid=GridView(this).apply {
-            numColumns=if(resources.configuration.screenWidthDp>=960) 4 else 3
-            horizontalSpacing=dp(14); verticalSpacing=dp(14)
+            numColumns=columns
+            horizontalSpacing=dp(12); verticalSpacing=dp(12)
             stretchMode=GridView.STRETCH_COLUMN_WIDTH
             gravity=Gravity.CENTER
             setSelector(selector()); setDrawSelectorOnTop(true)
@@ -131,28 +165,69 @@ class TvActivity : Activity() {
         })
         root.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
         root.addView(label("Steuerkreuz: auswählen   •   OK: abspielen   •   OK halten: Video-Optionen",12f,Ui.muted))
-        setContentView(root)
+        setContentView(shell)
         navigation()
         refresh()
-        nav.getChildAt(tab)?.requestFocus()
-        if(tab==0) load(true)
+        focusTab()
+        if(tab==0) load(true) else if(tab==4) loadHome(false)
         TvWatchNext.intentVideo(this)?.let { open(it) }
     }
     private fun navigation() {
         nav.removeAllViews()
-        tabs.forEachIndexed { index,name ->
-            nav.addView(button(name,index==tab) {
-                if(tab!=index) switchTab(index)
-            },LinearLayout.LayoutParams(0,dp(48),1f).apply { if(index>0) leftMargin=dp(10) })
+        fun entry(title:String,index:Int?=null,color:Int?=null,action:()->Unit) {
+            val item=button(title,index==tab,action).apply {
+                textSize=if(railDp<160) 14f else 15f
+                gravity=Gravity.CENTER_VERTICAL or Gravity.START
+                setPadding(dp(11),dp(5),dp(5),dp(5))
+                maxLines=1; ellipsize=TextUtils.TruncateAt.END
+                if(index!=null) tag="tab:"+index
+                if(color!=null && index!=tab) setTextColor(color)
+            }
+            nav.addView(item,LinearLayout.LayoutParams(-1,dp(45)).apply { bottomMargin=dp(6) })
         }
+        entry("Startseite",4) { if(tab!=4) switchTab(4) }
+        entry("Gronkh.tv",0,Ui.gold) { if(tab!=0) switchTab(0) }
+        entry("Twitch",color=0xFFB88CFF.toInt()) { startActivity(Intent(this,TwitchActivity::class.java)) }
+        entry("YouTube",color=0xFFFF7676.toInt()) { startActivity(Intent(this,YoutubeActivity::class.java)) }
+        val divider=View(this).apply { setBackgroundColor(0xFF303A49.toInt()) }
+        nav.addView(divider,LinearLayout.LayoutParams(-1,dp(1)).apply { topMargin=dp(4); bottomMargin=dp(10) })
+        entry("Weiterschauen",1) { if(tab!=1) switchTab(1) }
+        entry("Favoriten",2) { if(tab!=2) switchTab(2) }
+        entry("Verlauf",3) { if(tab!=3) switchTab(3) }
     }
     private fun switchTab(index:Int) {
         selectedByTab[tab]=selectedId
         tab=index; selectedId=selectedByTab[index]; browse.rememberTvTab(tab)
-        navigation(); refresh(); nav.getChildAt(tab)?.requestFocus()
+        navigation(); refresh(); focusTab()
         if(tab==0 && !archiveRequested) load(true)
+        else if(tab==4 && !homeRequested) loadHome(false)
+    }
+    private fun loadHome(force:Boolean) {
+        if(homeLoading || (!force && homeRequested)) return
+        homeRequested=true; homeLoading=true; homeFailed=false; refresh()
+        worker.execute {
+            val result=runCatching {
+                val page=GronkhApi.archive("",1,false)
+                runCatching { ArchiveIndex.get(this).put(page.videos) }
+                page.videos.take(16)
+            }
+            runOnUiThread {
+                if(isDestroyed) return@runOnUiThread
+                homeLoading=false
+                result.onSuccess { list -> homeLatest.clear(); homeLatest.addAll(list); list.forEach { library.remember(it) } }.onFailure { homeFailed=true }
+                if(tab==4) refresh()
+            }
+        }
     }
     private fun refresh() {
+        heading.text=tabs[tab]
+        val resume=if(tab==4) latestResume() else null
+        hero.visibility=if(resume!=null) View.VISIBLE else View.GONE
+        if(resume!=null) {
+            heroTitle.text=resume.title
+            heroMeta.text=BrowseRules.viewingLabel(library.position(resume.id),false)
+            heroImage.load(resume.thumbnail) { crossfade(true); size(320,180) }
+        }
         filterButton.visibility=if(tab==0) View.VISIBLE else View.GONE
         filterButton.text=if(archiveFilter.filtered || archiveFilter.oldest) "Filter • aktiv" else "Filter"
         val keep=selectedId
@@ -161,19 +236,23 @@ class TvActivity : Activity() {
             1 -> library.all().filter { library.position(it.video.id)>0 }.map { it.video }
             2 -> library.all().filter { it.favorite }.map { it.video }
             3 -> library.all().filter { it.lastPlayed>0 }.map { it.video }
+            4 -> homeLatest.toList()
             else -> archive.values.filter { archiveFilter.accepts(it,library.position(it.id)) }
         })
         status.text=when {
+            tab==4 && homeLoading -> "Neu auf Gronkh.tv • lädt …"
+            tab==4 && homeFailed -> "Neu auf Gronkh.tv • nicht erreichbar"
+            tab==4 -> "Neu auf Gronkh.tv"
             tab==0 && failed -> "Archiv nicht erreichbar"
             tab==0 && loading -> "Archiv wird durchsucht …"
             tab==0 -> (if(query.isBlank()) archiveFilter.label() else "Suche: "+query+" • "+archiveFilter.label())+" • "+(if(archiveFilter.filtered && visible.isEmpty() && hasNext) "Noch keine passenden Treffer" else visible.size.toString()+" Treffer")+(if(archiveFilter.filtered) " • "+scannedPages+" Seiten"+(if(undated>0 && (archiveFilter.year!=0 || archiveFilter.month!=0)) " • "+undated+" ohne Datum" else "")+(if(!hasNext) " • Ende" else " • Weitere möglich") else "")
             visible.isEmpty() -> tabs[tab]+"  •  Noch keine Videos"
             else -> tabs[tab]+"  •  "+visible.size
         }
-        more.visibility=if(tab==0 || (tab==1 && visible.isNotEmpty())) View.VISIBLE else View.GONE
-        more.text=when { tab==1 -> "▶ Fortsetzen"; loading -> "Lade …"; failed -> "Erneut"; hasNext -> if(archiveFilter.filtered) "Weitersuchen" else "Weitere"; else -> "Aktualisieren" }
+        more.visibility=if(tab==0 || tab==4 || (tab==1 && visible.isNotEmpty())) View.VISIBLE else View.GONE
+        more.text=when { tab==4 -> if(homeLoading) "Lade …" else "Aktualisieren"; tab==1 -> "▶ Fortsetzen"; loading -> "Lade …"; failed -> "Erneut"; hasNext -> if(archiveFilter.filtered) "Weitersuchen" else "Weitere"; else -> "Aktualisieren" }
         more.contentDescription=if(tab==1) visible.firstOrNull()?.let { "Zuletzt angefangenes Video fortsetzen: "+it.title } ?: "Fortsetzen" else more.text
-        more.isEnabled=if(tab==1) visible.isNotEmpty() else !loading
+        more.isEnabled=when(tab) { 4 -> !homeLoading; 1 -> visible.isNotEmpty(); else -> !loading }
         options.isEnabled=visible.isNotEmpty()
         adapter.notifyDataSetChanged()
         val position=visible.indexOfFirst { it.id==keep }.coerceAtLeast(0)
@@ -219,8 +298,7 @@ class TvActivity : Activity() {
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         img.load(v.thumbnail) { crossfade(true); size(480,270) }
-        val columns=if(resources.configuration.screenWidthDp>=960) 4 else 3
-        val width=(resources.configuration.screenWidthDp-64-(columns-1)*14)/columns
+        val width=(contentDp-(columns-1)*12)/columns
         card.addView(img,LinearLayout.LayoutParams(-1,dp(((width-14)*9/16).coerceIn(88,150))))
         val name=label(v.title,15f,Color.WHITE,true).apply { maxLines=2; minLines=2; ellipsize=TextUtils.TruncateAt.END; setPadding(0,dp(5),0,0) }
         card.addView(name)
@@ -267,7 +345,7 @@ class TvActivity : Activity() {
     private fun changeQuery(term:String) {
         if(tab!=0) selectedByTab[tab]=selectedId
         query=term.trim(); browse.remember(query); tab=0; browse.rememberTvTab(tab)
-        selectedId=null; selectedByTab[0]=null; navigation(); nav.getChildAt(0)?.requestFocus(); load(true)
+        selectedId=null; selectedByTab[0]=null; navigation(); focusTab(); load(true)
     }
     private fun extras() {
         AlertDialog.Builder(this).setTitle("StreamVault Extras")
@@ -293,7 +371,7 @@ class TvActivity : Activity() {
         BackupTools.result(this,requestCode,resultCode,data) { refresh() }
     }
     private fun info() {
-        AlertDialog.Builder(this).setTitle("StreamVault TV 1.1.0")
+        AlertDialog.Builder(this).setTitle("StreamVault TV 1.2.0")
             .setMessage("Inoffizieller Gronkh.tv-Client\n\nOK: Video starten\nOK halten: Video-Optionen\nIm Player: Steuerkreuz oben oder Menü für Kapitel, Qualität, Tempo und Timer.\n\nVerlauf und Favoriten werden auf diesem Gerät gespeichert. Updates: signierte GitHub Releases.")
             .setPositiveButton("OK",null).setNeutralButton("Updates prüfen") { _,_ -> updater.check() }.show()
     }
