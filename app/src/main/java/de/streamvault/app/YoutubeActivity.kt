@@ -126,7 +126,7 @@ class YoutubeActivity:Activity() {
         if(mode==0) {
             status.text=when {
                 busy -> "YouTube • Uploads werden geladen …"
-                failed -> "YouTube nicht erreichbar • Erneut versuchen oder Kanal öffnen"
+                failed -> if(library.apiKey().isBlank()) "Feed liefert keine bestätigten Videos • Kanal öffnen oder API-Schlüssel in ⚙ hinterlegen" else "YouTube Data API nicht erreichbar • Schlüssel oder Kontingent prüfen"
                 remote -> "Hauptkanal • "+visible.size+" Treffer"+(if(next!=null) " • weitere verfügbar" else "")+
                     (if(query.isNotBlank() || year!=0) " • API-Suche, ggf. begrenzt" else "")
                 else -> "Aktuelle Uploads • "+visible.size+" Treffer im Feed (kein vollständiges Archiv)"
@@ -154,7 +154,7 @@ class YoutubeActivity:Activity() {
                 result.onSuccess { page ->
                     remote=page.remote; next=page.next; fetchedAt=System.currentTimeMillis()
                     page.videos.forEach { loaded[it.id]=it; library.updateMetadata(it) }
-                }.onFailure { failed=true; Toast.makeText(this,if(key.isBlank()) "Feed nicht erreichbar. YouTube-Kanal kann extern geöffnet werden." else "YouTube Data API nicht erreichbar. Schlüssel oder Kontingent prüfen.",Toast.LENGTH_LONG).show() }
+                }.onFailure { failed=true; Toast.makeText(this,if(key.isBlank()) "Öffentlicher Feed ohne bestätigte Videos. Kanal öffnen oder eigenen API-Schlüssel hinterlegen." else "YouTube Data API nicht erreichbar. Schlüssel oder Kontingent prüfen.",Toast.LENGTH_LONG).show() }
                 refresh()
             }
         }

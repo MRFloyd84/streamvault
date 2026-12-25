@@ -1,6 +1,6 @@
 # YouTube – ausschließlich Gronkhs Hauptkanal
 
-Der integrierte Katalog ist fest auf https://www.youtube.com/@gronkh (UCYJ61XIK64sp6ZFFS8sctxw) begrenzt. Keine allgemeine YouTube-Suche, keine zusätzlichen Kanalabonnements, keine inoffiziellen Stream-Endpunkte. Der öffentliche Atom-Feed zeigt aktuelle Uploads, nicht das vollständige Archiv.
+Der integrierte Katalog ist fest auf https://www.youtube.com/@gronkh (UCYJ61XIK64sp6ZFFS8sctxw) begrenzt. Keine allgemeine YouTube-Suche, keine zusätzlichen Kanalabonnements, keine inoffiziellen Stream-Endpunkte. Die öffentlichen Atom-Feed-Endpunkte zeigen, wenn vom Anbieter befüllt, aktuelle Uploads, nicht das vollständige Archiv. Bei leerem oder nicht erreichbarem Feed zeigt StreamVault eine klare Meldung statt einer irreführenden Nulltreffer-Anzeige und bietet den direkten Kanalzugriff oder den eigenen offiziellen API-Schlüssel an.
 
 YouTube → Einstellungen → Älteres Archiv: Optional einen eigenen YouTube Data API v3 Schlüssel aus https://console.cloud.google.com/apis/credentials lokal eingeben und auf die YouTube Data API beschränken. Die API muss im eigenen Google-Cloud-Projekt aktiviert sein. Der Schlüssel wird nicht mitgeliefert, nicht protokolliert und nicht exportiert. Uploads werden über die bestätigte Upload-Playlist abgefragt; Jahres-/Titelsuche ist auf den festgelegten Kanal beschränkt und unterliegt YouTubes Suchlimits. Keine Vollständigkeitszusage. Ohne Schlüssel funktioniert nur der aktuelle Feed.
 

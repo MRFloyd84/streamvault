@@ -18,7 +18,8 @@ data class YtPage(val videos:List<YtVideo>,val next:String?=null,val remote:Bool
 object YtRules {
     const val CHANNEL="UCYJ61XIK64sp6ZFFS8sctxw"
     const val CHANNEL_URL="https://www.youtube.com/channel/"+CHANNEL
-    const val FEED="https://www.youtube.com/xml/feeds/videos.xml?channel_id="+CHANNEL
+    const val FEED="https://www.youtube.com/feeds/videos.xml?channel_id="+CHANNEL
+    const val PUSH_FEED="https://www.youtube.com/xml/feeds/videos.xml?channel_id="+CHANNEL
     fun validId(id:String)=id.matches(Regex("[A-Za-z0-9_-]{11}"))
     fun safeThumbnail(raw:String):String {
         val uri=runCatching { URI(raw) }.getOrNull() ?: return ""
@@ -79,7 +80,13 @@ object YoutubeApi {
             return out.toByteArray()
         }
     }
-    fun feed():YtPage=YtPage(YtRules.parseFeed(get(YtRules.FEED)))
+    fun feed():YtPage {
+        for(url in listOf(YtRules.FEED,YtRules.PUSH_FEED)) {
+            val items=runCatching { YtRules.parseFeed(get(url)) }.getOrNull()
+            if(!items.isNullOrEmpty()) return YtPage(items)
+        }
+        error("Der öffentliche YouTube-Feed liefert derzeit keine bestätigten Videos.")
+    }
     private fun api(key:String,method:String,params:Map<String,String>):JSONObject {
         require(key.matches(Regex("[A-Za-z0-9_-]{20,120}"))) { "Ungültiger API-Schlüssel" }
         val url=("https://www.googleapis.com/youtube/v3/"+method).toHttpUrl().newBuilder()

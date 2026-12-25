@@ -29,7 +29,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --max-time 25 --max-filesize 2000000 'https://www.youtube.com/xml/feeds/videos.xml?channel_id=UCYJ61XIK64sp6ZFFS8sctxw' > /tmp/gronkh-feed.xml
+          curl --fail --silent --show-error --max-time 25 --max-filesize 2000000 'https://www.youtube.com/feeds/videos.xml?channel_id=UCYJ61XIK64sp6ZFFS8sctxw' > /tmp/gronkh-feed.xml
           python3 -c 'import xml.etree.ElementTree as ET; ns={"a":"http://www.w3.org/2005/Atom","yt":"http://www.youtube.com/xml/schemas/2015"}; root=ET.parse("/tmp/gronkh-feed.xml").getroot(); items=root.findall("a:entry",ns); assert items and all(i.findtext("yt:channelId",namespaces=ns)=="UCYJ61XIK64sp6ZFFS8sctxw" for i in items); print("Verified main-channel metadata entries:",len(items))'
       - name: Sign and verify APK
         env:
