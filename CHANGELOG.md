@@ -1,3 +1,11 @@
+# StreamVault 1.3.0 – YouTube TV-Steuerung und echte Playlists
+
+- YouTube auf Google TV: große native Wiedergabe-/Pause-Taste im anfänglichen Fokus, explizite horizontale Fernbedienungsnavigation und automatische Wiedergabe nach Auswahl nur bei sichtbarem, bereitem Player. Media-Tasten funktionieren unabhängig vom Fokus; Pfeil/OK holen bei verlorenem Fokus die native Steuerung zurück. Keine doppelte Titelzeile, großzügigerer TV-Rand.
+- Original-YouTube-Player bleibt mit eigener Taste erreichbar; Zurück/Menü kehrt zur einfachen nativen Steuerung zurück. Keine Abänderung, Überlagerung oder Sperrung der originären YouTube-Funktionen; YouTube entscheidet weiterhin über Wiedergabe, Werbung und Empfehlungen. Externer YouTube-Client als Alternative.
+- Eigener Bereich Playlists: offizielle öffentliche Playlists des Gronkh-Hauptkanals über YouTube Data API v3, mit Titeln, Vorschaubildern, Videoanzahl, Nachladen und Suche in den geladenen Listen. Folgen in der Anbieterreihenfolge; nur Videos mit bestätigter Hauptkanal-ID. Andere Kanäle bleiben ausgeschlossen.
+- Ohne eigenen API-Schlüssel: aktuelle Uploads weiterhin per RSS; direkte Öffnung der offiziellen Kanal-Playlist-Seite. Der Schlüssel kann im Bereich Playlists eingerichtet werden und wird wie bisher nur lokal gespeichert.
+- Bestehende Bibliotheken und Twitch-Anmeldung unverändert; identische App-ID und Signatur. Praktischer TV-Fokus-/Wiedergabetest und Live-Playlist-API mit einem echten eigenen Schlüssel stehen aus.
+
 # StreamVault 1.2.0 – neues Design und Gronkh YouTube
 
 - TV: dunkle Seitenleiste mit Startseite, Gronkh.tv, Twitch und YouTube; persönliche Bereiche Weiterschauen, Favoriten, Verlauf. Startseite zeigt die letzte angefangene Gronkh.tv-Aufzeichnung und neueste Archivvideos; bisher gewählte Startpräferenz bleibt wirksam. Ohne bereits gesetzte Startpräferenz ist die neue Startseite Standard.

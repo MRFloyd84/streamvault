@@ -8,6 +8,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
+import android.view.KeyEvent
 import android.view.WindowManager
 import android.webkit.*
 import android.widget.*
@@ -19,6 +21,15 @@ class YoutubePlayerActivity:Activity() {
     private lateinit var content:LinearLayout
     private lateinit var web:WebView
     private lateinit var status:TextView
+    private lateinit var playback:TextView
+    private lateinit var controls:TextView
+    private val tv by lazy { Device.isTv(this) }
+    private var webControls=false
+    private var loadTimedOut=false
+    private var lastError=0
+    private var autoplayBlocked=false
+    private var pendingPlay=false
+    private var sampleCount=0
     private var custom:View?=null
     private var customCallback:WebChromeClient.CustomViewCallback?=null
     private lateinit var videoId:String
@@ -29,8 +40,8 @@ class YoutubePlayerActivity:Activity() {
     private val ticker=object:Runnable {
         override fun run() {
             if(!active || isDestroyed) return
-            snapshot()
-            handler.postDelayed(this,5000L)
+            snapshot(saveProgress=sampleCount++%5==0)
+            handler.postDelayed(this,1000L)
         }
     }
     private fun command(js:String,result:((String)->Unit)?=null) {
@@ -38,22 +49,71 @@ class YoutubePlayerActivity:Activity() {
             if(!isDestroyed) result?.invoke(value.orEmpty())
         }
     }
-    private fun snapshot() {
+    private fun snapshot(saveProgress:Boolean=true) {
         command("window.svSnapshot ? window.svSnapshot() : null") { value ->
             val j=runCatching { JSONObject(value) }.getOrNull() ?: return@command
-            val error=j.optInt("error",0)
-            if(error!=0) { status.text="YouTube-Player: Fehler "+error+" • Bitte in der YouTube-App öffnen."; status.visibility=View.VISIBLE; return@command }
-            if(j.optBoolean("ready")) {
-                ready=true
-                status.visibility=View.GONE
+            lastError=j.optInt("error",0)
+            if(lastError!=0) { showStatus(); return@command }
+            ready=j.optBoolean("ready")
+            autoplayBlocked=j.optBoolean("blocked")
+            if(ready) {
+                val state=j.optInt("state",-1)
+                playback.text=if(state==1) "❚❚ Pause" else "▶ Abspielen"
+                playback.contentDescription=if(state==1) "Video pausieren" else "Video abspielen"
+                if(pendingPlay && playerVisible()) {
+                    pendingPlay=false
+                    if(state!=1) command("window.svPlay && window.svPlay()")
+                }
             }
-            if(j.optString("id")!=videoId) return@command
+            showStatus()
+            if(!saveProgress || j.optString("id")!=videoId) return@command
             val state=j.optInt("state",-1)
             val seconds=j.optDouble("time",0.0)
             if(state==0) library.progress(videoId,0L)
             else if(state in 1..3 && seconds.isFinite() && seconds>=0.0 && seconds<1_000_000.0)
                 library.progress(videoId,(seconds*1000).toLong())
         }
+    }
+    private fun showStatus() {
+        val text=when {
+            lastError!=0 -> "YouTube-Player: Fehler "+lastError+" • In YouTube öffnen"
+            !ready && loadTimedOut -> "Player noch nicht bereit • In YouTube öffnen"
+            !ready -> "YouTube-Player wird geladen …"
+            webControls && tv -> "Original-Player: ZURÜCK oder MENÜ bringt dich zu den einfachen Tasten."
+            autoplayBlocked -> "Automatischer Start blockiert • Abspielen wählen oder YouTube öffnen"
+            else -> ""
+        }
+        status.text=text
+        status.visibility=if(text.isNotEmpty()) View.VISIBLE else View.GONE
+    }
+    private fun playerVisible():Boolean {
+        if(!active || !web.isShown || !hasWindowFocus() || web.width<=0 || web.height<=0) return false
+        val rect=android.graphics.Rect()
+        return web.getGlobalVisibleRect(rect) && rect.width().toLong()*rect.height()*2L>=web.width.toLong()*web.height
+    }
+    private fun togglePlayback() {
+        if(!ready) { pendingPlay=true; return }
+        pendingPlay=false
+        command("window.svToggle && window.svToggle()") { handler.postDelayed({ if(active) snapshot(false) },250L) }
+    }
+    private fun enterWebControls() {
+        if(!tv || !::web.isInitialized) return
+        webControls=true
+        web.descendantFocusability=ViewGroup.FOCUS_AFTER_DESCENDANTS
+        web.isFocusable=true; web.isFocusableInTouchMode=true
+        web.requestFocus()
+        controls.text="TV-Tasten"
+        showStatus()
+    }
+    private fun leaveWebControls(focus:Boolean=true) {
+        if(!tv || !::web.isInitialized) return
+        webControls=false
+        web.clearFocus()
+        web.descendantFocusability=ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        web.isFocusableInTouchMode=false; web.isFocusable=false
+        controls.text="Original-Player"
+        if(focus && ::playback.isInitialized) playback.requestFocus()
+        showStatus()
     }
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,19 +122,43 @@ class YoutubePlayerActivity:Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root=FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK) }
-        val bar=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; setBackgroundColor(Ui.panel); gravity=android.view.Gravity.CENTER_VERTICAL }
-        bar.addView(Ui.action(this,"Zurück") { finish() })
-        bar.addView(Ui.label(this,intent.getStringExtra("title").orEmpty(),if(Device.isTv(this)) 17f else 14f,Color.WHITE,true).apply { maxLines=2; ellipsize=android.text.TextUtils.TruncateAt.END },LinearLayout.LayoutParams(0,-2,1f))
-        val playback=Ui.action(this,"Play/Pause") { command("window.svToggle && window.svToggle()") }
-        bar.addView(playback)
-        bar.addView(Ui.action(this,"YouTube") { snapshot(); command("window.svPause && window.svPause()"); YoutubeOpen.video(this,videoId) }.apply { contentDescription="In offizieller YouTube-App öffnen" })
+        val bar=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL; setBackgroundColor(Ui.panel); gravity=android.view.Gravity.CENTER_VERTICAL
+            val pad=Ui.dp(this@YoutubePlayerActivity,if(tv) 24 else 4)
+            setPadding(pad,Ui.dp(this@YoutubePlayerActivity,4),pad,Ui.dp(this@YoutubePlayerActivity,4))
+        }
+        playback=Ui.action(this,"▶ Abspielen",true) { togglePlayback() }.apply {
+            id=View.generateViewId()
+            textSize=if(tv) 18f else 14f
+            minHeight=Ui.dp(this@YoutubePlayerActivity,52)
+        }
+        val close=Ui.action(this,"Zurück") { finish() }.apply { id=View.generateViewId() }
+        controls=Ui.action(this,"Original-Player") { if(webControls) leaveWebControls() else enterWebControls() }.apply { id=View.generateViewId() }
+        val external=Ui.action(this,"YouTube") { snapshot(); command("window.svPause && window.svPause()"); YoutubeOpen.video(this,videoId) }
+            .apply { id=View.generateViewId(); contentDescription="In offizieller YouTube-App öffnen" }
+        if(tv) {
+            // Explicit horizontal focus chain; the iframe is not a D-pad target until requested.
+            val buttons=listOf(playback,controls,external,close)
+            buttons.forEachIndexed { index,item ->
+                item.isFocusableInTouchMode=true
+                item.nextFocusLeftId=buttons[(index+buttons.size-1)%buttons.size].id
+                item.nextFocusRightId=buttons[(index+1)%buttons.size].id
+                item.nextFocusUpId=item.id; item.nextFocusDownId=item.id
+                bar.addView(item,LinearLayout.LayoutParams(0,Ui.dp(this,54),if(index==0) 1.4f else 1f).apply { if(index>0) leftMargin=Ui.dp(this@YoutubePlayerActivity,6) })
+            }
+        } else {
+            bar.addView(close)
+            bar.addView(playback,LinearLayout.LayoutParams(0,-2,1f))
+            bar.addView(external)
+        }
         content.addView(bar)
-        status=Ui.label(this,"Offizieller YouTube-Player wird geladen …",13f,Ui.muted)
+        status=Ui.label(this,"YouTube-Player wird geladen …",13f,Ui.muted)
         content.addView(status)
         val appOrigin="https://"+packageName
         web=WebView(this).apply {
             setBackgroundColor(Color.BLACK)
-            isFocusable=true; isFocusableInTouchMode=true
+            isFocusable=!tv; isFocusableInTouchMode=!tv
+            descendantFocusability=if(tv) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
             settings.javaScriptEnabled=true
             settings.domStorageEnabled=true
             settings.mediaPlaybackRequiresUserGesture=false
@@ -117,36 +201,66 @@ class YoutubePlayerActivity:Activity() {
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin">
 <style>html,body,#player{margin:0;width:100%;height:100%;background:#000;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style></head>
 <body><div id="player"></div><script>
-var player=null,ready=false,error=0;
+var player=null,ready=false,error=0,blocked=false;
 function onYouTubeIframeAPIReady(){player=new YT.Player('player',{width:'100%',height:'100%',videoId:'$videoId',
 playerVars:{autoplay:0,controls:1,playsinline:1,start:$start,origin:'$appOrigin'},
-events:{onReady:function(){ready=true;error=0},onError:function(e){error=e.data}}});}
+events:{onReady:function(){ready=true;error=0},onStateChange:function(e){if(e.data===1)blocked=false},onAutoplayBlocked:function(){blocked=true},onError:function(e){error=e.data}}});}
 window.svSnapshot=function(){
- if(!ready||!player)return {ready:ready,error:error};
- try{var u=new URL(player.getVideoUrl());return {ready:true,error:error,id:u.searchParams.get('v')||'',state:player.getPlayerState(),time:player.getCurrentTime()};}
- catch(e){return {ready:true,error:error};}
+ if(!ready||!player)return {ready:ready,error:error,blocked:blocked};
+ try{var u=new URL(player.getVideoUrl());return {ready:true,error:error,blocked:blocked,id:u.searchParams.get('v')||'',state:player.getPlayerState(),time:player.getCurrentTime()};}
+ catch(e){return {ready:true,error:error,blocked:blocked};}
 };
 window.svToggle=function(){if(ready&&player){if(player.getPlayerState()===1)player.pauseVideo();else player.playVideo()}};
+window.svPlay=function(){if(ready&&player)player.playVideo()};
 window.svPause=function(){if(ready&&player)player.pauseVideo()};
 </script><script src="https://www.youtube.com/iframe_api"></script></body></html>"""
         web.loadDataWithBaseURL(appOrigin+"/",html,"text/html","UTF-8",null)
-        playback.requestFocus()
-        handler.postDelayed({ if(active && !ready && !isDestroyed) { status.text="Player noch nicht bereit • alternativ YouTube-App verwenden."; status.visibility=View.VISIBLE } },18000L)
+        if(tv) leaveWebControls() else playback.requestFocus()
+        // Selecting a video is a play request; execute only when the official player is actually visible.
+        pendingPlay=tv
+        handler.postDelayed({ if(active && !ready && !isDestroyed) { loadTimedOut=true; showStatus() } },18000L)
     }
     private fun exitFullscreen() {
         val v=custom ?: return
         root.removeView(v); custom=null; content.visibility=View.VISIBLE
         val cb=customCallback; customCallback=null; cb?.onCustomViewHidden()
-        web.requestFocus()
+        if(tv) leaveWebControls() else web.requestFocus()
+    }
+    override fun dispatchKeyEvent(event:KeyEvent):Boolean {
+        if(tv && ::web.isInitialized) {
+            val key=event.keyCode
+            if(key in listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,KeyEvent.KEYCODE_MEDIA_PLAY,KeyEvent.KEYCODE_MEDIA_PAUSE)) {
+                if(event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0) when(key) {
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> togglePlayback()
+                    KeyEvent.KEYCODE_MEDIA_PLAY -> if(ready) { pendingPlay=false; command("window.svPlay && window.svPlay()") } else { pendingPlay=true }
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> { pendingPlay=false; command("window.svPause && window.svPause()") }
+                }
+                return true
+            }
+            if(key in listOf(KeyEvent.KEYCODE_MENU,KeyEvent.KEYCODE_BACK) && YoutubeTvFocusRules.returnToNative(tv,webControls,custom!=null)) {
+                if(event.action==KeyEvent.ACTION_UP) { if(custom!=null) exitFullscreen() else leaveWebControls() }
+                return true
+            }
+            val recover=YoutubeTvFocusRules.recoverPlay(tv,webControls,custom!=null,currentFocus==null,web.hasFocus())
+            if(recover && key in listOf(KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_DOWN,KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                if(event.action==KeyEvent.ACTION_DOWN) playback.requestFocus()
+                return true
+            }
+            if(recover && key in listOf(KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.KEYCODE_ENTER,KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                if(event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0) { playback.requestFocus(); togglePlayback() }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
     @Deprecated("Legacy back")
-    override fun onBackPressed() { if(custom!=null) exitFullscreen() else finish() }
+    override fun onBackPressed() { if(custom!=null) exitFullscreen() else if(tv && webControls) leaveWebControls() else finish() }
     override fun onResume() {
         super.onResume()
-        if(::web.isInitialized) { active=true; web.onResume(); handler.removeCallbacks(ticker); handler.post(ticker) }
+        if(::web.isInitialized) { active=true; web.onResume(); if(tv && !webControls && custom==null) playback.requestFocus(); handler.removeCallbacks(ticker); handler.post(ticker) }
     }
     override fun onPause() {
-        active=false; handler.removeCallbacks(ticker)
+        active=false; pendingPlay=false; handler.removeCallbacks(ticker)
         if(::web.isInitialized) { snapshot(); command("window.svPause && window.svPause()"); web.onPause() }
         super.onPause()
     }

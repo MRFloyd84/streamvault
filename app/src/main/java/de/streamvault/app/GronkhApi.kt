@@ -35,7 +35,7 @@ object GronkhApi {
         .followSslRedirects(false)
         .addInterceptor { chain ->
             val request = chain.request().newBuilder()
-                .header("User-Agent", "StreamVault/1.2.0 (Android; unofficial client)")
+                .header("User-Agent", "StreamVault/1.3.0 (Android; unofficial client)")
                 .header("Origin", "https://gronkh.tv")
                 .header("Referer", "https://gronkh.tv/").build()
             chain.proceed(request)

@@ -15,12 +15,18 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 data class YtVideo(val id:String,val title:String,val thumbnail:String,val published:String)
 data class YtPage(val videos:List<YtVideo>,val next:String?=null,val remote:Boolean=false)
+data class YtPlaylist(val id:String,val title:String,val thumbnail:String,val itemCount:Int)
+data class YtPlaylistPage(val playlists:List<YtPlaylist>,val next:String?=null)
 object YtRules {
     const val CHANNEL="UCYJ61XIK64sp6ZFFS8sctxw"
     const val CHANNEL_URL="https://www.youtube.com/channel/"+CHANNEL
+    const val PLAYLISTS_URL=CHANNEL_URL+"/playlists"
     const val FEED="https://www.youtube.com/feeds/videos.xml?channel_id="+CHANNEL
     const val PUSH_FEED="https://www.youtube.com/xml/feeds/videos.xml?channel_id="+CHANNEL
     fun validId(id:String)=id.matches(Regex("[A-Za-z0-9_-]{11}"))
+    fun validPlaylistId(id:String)=id.matches(Regex("[A-Za-z0-9_-]{10,100}"))
+    fun ownedPlaylist(id:String,owner:String)=validPlaylistId(id) && owner==CHANNEL
+    fun ownedPlaylistVideo(id:String,playlistOwner:String,videoOwner:String)=validId(id) && playlistOwner==CHANNEL && videoOwner==CHANNEL
     fun safeThumbnail(raw:String):String {
         val uri=runCatching { URI(raw) }.getOrNull() ?: return ""
         val host=uri.host?.lowercase(java.util.Locale.ROOT) ?: return ""
@@ -64,7 +70,7 @@ object YoutubeApi {
     private val http=OkHttpClient.Builder().connectTimeout(12,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
     private fun get(url:String):ByteArray {
-        val req=Request.Builder().url(url).header("User-Agent","StreamVault/1.2.0 (Android)").build()
+        val req=Request.Builder().url(url).header("User-Agent","StreamVault/1.3.0 (Android)").build()
         http.newCall(req).execute().use { r ->
             if(!r.isSuccessful) error("YouTube-Anfrage: HTTP "+r.code)
             val body=r.body ?: error("Leere YouTube-Antwort")
@@ -110,6 +116,49 @@ object YoutubeApi {
             thumbs?.optJSONObject(name)?.optString("url")?.let { YtRules.safeThumbnail(it) }?.takeIf { it.isNotEmpty() }
         }.orEmpty()
         return YtVideo(id,title,thumb,YtRules.date(s.optString("publishedAt")))
+    }
+    private fun thumbnail(snippet:JSONObject):String {
+        val thumbs=snippet.optJSONObject("thumbnails")
+        return listOf("high","medium","default").firstNotNullOfOrNull { name ->
+            thumbs?.optJSONObject(name)?.optString("url")?.let { YtRules.safeThumbnail(it) }?.takeIf { it.isNotEmpty() }
+        }.orEmpty()
+    }
+    fun playlists(key:String,page:String?):YtPlaylistPage {
+        val params=linkedMapOf("part" to "snippet,contentDetails","channelId" to YtRules.CHANNEL,"maxResults" to "50")
+        page?.takeIf { it.isNotBlank() }?.let { params["pageToken"]=it }
+        val result=api(key,"playlists",params)
+        val items=entries(result).mapNotNull { item ->
+            val snippet=item.optJSONObject("snippet") ?: return@mapNotNull null
+            val id=item.optString("id")
+            if(!YtRules.ownedPlaylist(id,snippet.optString("channelId"))) return@mapNotNull null
+            val title=snippet.optString("title").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            YtPlaylist(id,title,thumbnail(snippet),item.optJSONObject("contentDetails")?.optInt("itemCount",0)?.coerceAtLeast(0) ?: 0)
+        }
+        return YtPlaylistPage(items.distinctBy { it.id },result.optString("nextPageToken").takeIf { it.isNotBlank() })
+    }
+    fun playlistVideos(key:String,playlistId:String,page:String?):YtPage {
+        require(YtRules.validPlaylistId(playlistId)) { "Ungültige Playlist" }
+        if(page==null) {
+            val result=api(key,"playlists",mapOf("part" to "snippet","id" to playlistId))
+            require(entries(result).any { it.optString("id")==playlistId && YtRules.ownedPlaylist(playlistId,it.optJSONObject("snippet")?.optString("channelId").orEmpty()) }) {
+                "Playlist gehört nicht zum Gronkh-Hauptkanal oder ist nicht öffentlich."
+            }
+        }
+        val params=linkedMapOf("part" to "snippet,contentDetails,status","playlistId" to playlistId,"maxResults" to "50")
+        page?.takeIf { it.isNotBlank() }?.let { params["pageToken"]=it }
+        val result=api(key,"playlistItems",params)
+        val items=entries(result).mapNotNull { item ->
+            val snippet=item.optJSONObject("snippet") ?: return@mapNotNull null
+            val id=item.optJSONObject("contentDetails")?.optString("videoId").orEmpty()
+            if(snippet.optString("playlistId")!=playlistId ||
+                !YtRules.ownedPlaylistVideo(id,snippet.optString("channelId"),snippet.optString("videoOwnerChannelId")) ||
+                item.optJSONObject("status")?.optString("privacyStatus")=="private") return@mapNotNull null
+            val v=snippetVideo(id,snippet) ?: return@mapNotNull null
+            // Preserve YouTube's playlist sequence; the date added to playlist is not the upload date.
+            val date=YtRules.date(item.optJSONObject("contentDetails")?.optString("videoPublishedAt").orEmpty())
+            v.copy(published=date)
+        }
+        return YtPage(items,result.optString("nextPageToken").takeIf { it.isNotBlank() },true)
     }
     fun archive(key:String,query:String,year:Int,page:String?):YtPage {
         require(YtRules.yearValid(year))

@@ -50,6 +50,7 @@ class YoutubeActivity:Activity() {
     private var remote=false
     private var fetchedAt=0L
     private var generation=0
+    private var requestedKey:String?=null
     private val names=listOf("Uploads","Weiter","Favoriten","Verlauf")
     private fun dp(n:Int)=Ui.dp(this,n)
     private fun row()=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
@@ -107,10 +108,16 @@ class YoutubeActivity:Activity() {
     }
     private fun navigation() {
         tabs.removeAllViews()
-        names.forEachIndexed { index,name ->
-            tabs.addView(Ui.action(this,name,mode==index) {
-                if(mode!=index) { mode=index; navigation(); refresh(); grid.setSelection(0); tabs.getChildAt(mode)?.requestFocus() }
-            },LinearLayout.LayoutParams(0,dp(48),1f).apply { if(index>0) leftMargin=dp(5) })
+        val entries=listOf(0 to names[0],-1 to "Playlists",1 to names[1],2 to names[2],3 to names[3])
+        entries.forEachIndexed { order,(index,name) ->
+            val control=Ui.action(this,name,mode==index) {
+                if(index==-1) startActivity(Intent(this,YoutubePlaylistActivity::class.java))
+                else if(mode!=index) { mode=index; navigation(); refresh(); grid.setSelection(0); tabs.findViewWithTag<View>("tab:"+mode)?.requestFocus() }
+            }.apply {
+                tag="tab:"+index
+                if(!tv) { textSize=12f; setPadding(dp(3),dp(6),dp(3),dp(6)); maxLines=1 }
+            }
+            tabs.addView(control,LinearLayout.LayoutParams(0,dp(48),1f).apply { if(order>0) leftMargin=dp(4) })
         }
     }
     private fun refresh() {
@@ -144,6 +151,7 @@ class YoutubeActivity:Activity() {
         val token=++generation
         if(reset) { loaded.clear(); next=null; fetchedAt=0L; remote=library.apiKey().isNotBlank() }
         val key=library.apiKey()
+        requestedKey=key
         val q=query; val selectedYear=year; val pageToken=next
         busy=true; failed=false; refresh()
         worker.execute {
@@ -222,7 +230,7 @@ class YoutubeActivity:Activity() {
     }
     private fun keyDialog() {
         val input=EditText(this).apply { setSingleLine(); hint="Eigener YouTube Data API v3 Schlüssel"; inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
-        val body=col().apply { setPadding(dp(18),dp(8),dp(18),dp(8)); addView(label("Optional: eigenen Schlüssel in Google Cloud für YouTube Data API v3 erstellen. Nur lokal auf diesem Gerät gespeichert; niemals an StreamVault-Server gesendet. Ohne Schlüssel sind neue Uploads verfügbar. API-Suche hat Anbieterlimits.",13f,Ui.muted)); addView(input) }
+        val body=col().apply { setPadding(dp(18),dp(8),dp(18),dp(8)); addView(label("Optional: eigenen Schlüssel in Google Cloud für YouTube Data API v3 erstellen. Nur lokal auf diesem Gerät gespeichert; niemals an StreamVault-Server gesendet. Ohne Schlüssel sind neue Uploads verfügbar; ältere Videos und echte Kanal-Playlists benötigen den Schlüssel. API-Suche hat Anbieterlimits.",13f,Ui.muted)); addView(input) }
         val d=AlertDialog.Builder(this).setTitle("YouTube-Archivschlüssel").setView(body)
             .setPositiveButton("Speichern",null).setNeutralButton("Schlüssel entfernen") { _,_ -> library.setApiKey(""); mode=0; navigation(); load(true) }.setNegativeButton("Abbrechen",null).create()
         d.setOnShowListener { d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -232,6 +240,6 @@ class YoutubeActivity:Activity() {
         } }
         d.show()
     }
-    override fun onResume() { super.onResume(); if(::adapter.isInitialized) refresh() }
+    override fun onResume() { super.onResume(); if(::adapter.isInitialized) { if(requestedKey!=null && requestedKey!=library.apiKey()) load(true) else refresh() } }
     override fun onDestroy() { generation++; worker.shutdownNow(); super.onDestroy() }
 }

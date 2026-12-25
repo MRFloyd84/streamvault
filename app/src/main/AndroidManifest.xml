@@ -11,6 +11,7 @@
         <activity android:name=".TwitchPlayerActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"/>
         <activity android:name=".TwitchActivity" android:exported="false"/>
         <activity android:name=".YoutubeActivity" android:exported="false"/>
+        <activity android:name=".YoutubePlaylistActivity" android:exported="false"/>
         <activity android:name=".YoutubePlayerActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"/>
         <activity android:name=".PlayerActivity" android:exported="false" android:supportsPictureInPicture="true" android:resizeableActivity="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"/>
         <activity android:name=".TvActivity" android:exported="true" android:screenOrientation="landscape">

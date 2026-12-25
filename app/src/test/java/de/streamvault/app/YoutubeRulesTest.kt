@@ -31,6 +31,17 @@ class YoutubeRulesTest {
         assertEquals("",YtRules.safeThumbnail("https://evil@i.ytimg.com/a.jpg"))
         assertEquals("https://i.ytimg.com/vi/a/hqdefault.jpg",YtRules.safeThumbnail("https://i.ytimg.com/vi/a/hqdefault.jpg"))
     }
+    @Test fun playlistAndEveryVideoMustBelongToMainChannel() {
+        val playlist="PLabcdefghijk123456"
+        val id="AbcdEF_1234"
+        assertTrue(YtRules.ownedPlaylist(playlist,YtRules.CHANNEL))
+        assertFalse(YtRules.ownedPlaylist(playlist,"UCother"))
+        assertFalse(YtRules.ownedPlaylist("bad?list=x",YtRules.CHANNEL))
+        assertTrue(YtRules.ownedPlaylistVideo(id,YtRules.CHANNEL,YtRules.CHANNEL))
+        assertFalse(YtRules.ownedPlaylistVideo(id,YtRules.CHANNEL,"UCother"))
+        assertFalse(YtRules.ownedPlaylistVideo(id,"UCother",YtRules.CHANNEL))
+        assertFalse(YtRules.ownedPlaylistVideo("bad",YtRules.CHANNEL,YtRules.CHANNEL))
+    }
     @Test fun rejectsDoctypeBeforeParsing() {
         try {
             YtRules.parseFeed("""<!DOCTYPE feed [<!ENTITY x SYSTEM "file:///etc/passwd">]><feed/>""".toByteArray())
