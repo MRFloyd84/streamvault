@@ -53,7 +53,7 @@ object YtRules {
             val title=field(atom,"title")
             if(title.isBlank()) continue
             val thumb=(e.getElementsByTagNameNS(media,"thumbnail").item(0) as? Element)?.getAttribute("url").orEmpty()
-            results[id]=YtVideo(id,title,safeThumbnail(thumb),date(field(atom,"published")))
+            if(!results.containsKey(id)) results[id]=YtVideo(id,title,safeThumbnail(thumb),date(field(atom,"published")))
         }
         return results.values.sortedByDescending { it.published }
     }
