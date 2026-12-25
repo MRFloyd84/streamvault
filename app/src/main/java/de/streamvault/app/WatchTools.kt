@@ -48,13 +48,35 @@ class WatchTools(private val context:Context) {
         old.put("title",v.title).put("game",v.game).put("ms",old.optLong("ms")+millis)
         stats.edit().putString(key,old.toString()).putLong("month:"+month,stats.getLong("month:"+month,0)+millis).apply()
     }
-    fun finish(v:Video)=synchronized(lock) {
+    fun finish(v:Video)=setCompleted(v,true)
+    private fun setCompleted(v:Video,completed:Boolean)=synchronized(lock) {
         val key="video:"+v.id
         val old=runCatching { JSONObject(stats.getString(key,"{}") ?: "{}") }.getOrDefault(JSONObject())
-        old.put("title",v.title).put("game",v.game).put("completed",true)
+        old.put("title",v.title).put("game",v.game).put("completed",completed)
         stats.edit().putString(key,old.toString()).apply()
     }
     fun completed(id:String)=runCatching { JSONObject(stats.getString("video:"+id,"{}") ?: "{}").optBoolean("completed") }.getOrDefault(false)
+    fun viewingMenu(activity:Activity,v:Video,refresh:()->Unit) {
+        val library=Library(activity)
+        val pos=library.position(v.id)
+        val wasComplete=completed(v.id)
+        val labels=mutableListOf<String>()
+        val states=mutableListOf<Boolean>()
+        if(!wasComplete || pos>0L) { labels.add("Als gesehen markieren"); states.add(true) }
+        if(wasComplete || pos>0L) { labels.add("Als ungesehen markieren"); states.add(false) }
+        AlertDialog.Builder(activity).setTitle("Wiedergabestatus • "+v.title)
+            .setItems(labels.toTypedArray()) { _,i ->
+                val seen=states[i]
+                AlertDialog.Builder(activity).setTitle(labels[i]+"?")
+                    .setMessage("Der gespeicherte Wiedergabefortschritt dieses Videos wird zurückgesetzt. Favoriten, Verlauf und bisherige Wiedergabezeit bleiben erhalten. Der Gesehen-Status wird lokal gespeichert.")
+                    .setPositiveButton("Bestätigen") { _,_ ->
+                        library.clearPosition(v.id)
+                        setCompleted(v,seen)
+                        TvWatchNext.update(activity,v,0L)
+                        refresh()
+                    }.setNegativeButton("Abbrechen",null).show()
+            }.setNegativeButton("Schließen",null).show()
+    }
     private fun playlists():JSONObject=runCatching { JSONObject(prefs.getString("playlists","{}") ?: "{}") }.getOrDefault(JSONObject())
     private fun writeLists(j:JSONObject) { prefs.edit().putString("playlists",j.toString()).apply() }
     private fun items(j:JSONObject,name:String):List<Video> {

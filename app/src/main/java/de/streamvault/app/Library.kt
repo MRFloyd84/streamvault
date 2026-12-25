@@ -18,6 +18,7 @@ class Library(context: Context) {
     }.getOrNull()
     fun find(id: String): SavedVideo? = catalog.getString(id,null)?.let { decode(it) }
     fun position(id: String): Long = progress.getLong(id,0)
+    fun clearPosition(id:String) { progress.edit().remove(id).apply() }
     fun all(): List<SavedVideo> = catalog.all.values.mapNotNull { (it as? String)?.let { raw -> decode(raw) } }
         .sortedByDescending { it.lastPlayed }
     fun remember(v: Video) {

@@ -1,3 +1,11 @@
+# StreamVault 1.1.0 – komfortabler durchs Archiv
+
+- Google TV: wählbarer Startbereich (Archiv, Weiterschauen oder letzter Bereich), direkter Fortsetzen-Button mit zuletzt angefangenem Video. Standard bleibt Archiv. Beim Start außerhalb des Archivs wird die Online-Abfrage erst beim Öffnen des Archivs gestartet.
+- Ausgewählte Videokarte je TV-Bereich bleibt beim Wechsel innerhalb der laufenden App erhalten, sofern das Video weiterhin in der geladenen Liste vorhanden ist. Suchbegriff, Register und Filter werden bei Activity-Neuerstellung wiederhergestellt.
+- Letzte acht Suchanfragen lokal speichern, auf TV über Suche → Letzte Suchen und auf Smartphone über Extras oder langes Drücken auf Suchen wiederverwenden. Verlauf separat löschbar.
+- Kennzeichnung angefangener und gesehener Videos auf TV, Smartphone und im lokalen Index. Status kann nach Bestätigung gesetzt oder zurückgesetzt werden; der Positionsspeicher wird hierbei geleert, bisherige Wiedergabezeit, Favoriten und tatsächlicher Verlauf bleiben erhalten. Gesehen-Status bleibt gerätelokal, wie bisherige Watchstats.
+- Twitch-Player, Anmeldung und Jahresfilter-Suchalgorithmus unverändert. Bestehende Signatur und Datenformate bleiben erhalten.
+
 # StreamVault 1.0.2 – optionale Twitch-Player-Anmeldung
 
 - Twitch-Konto im Player: separate, freiwillige Anmeldung auf der offiziellen Twitch-Webseite. Die vorhandene Gerätecode-Verknüpfung für Kanalabfragen bleibt unabhängig.

@@ -83,8 +83,8 @@ class CatalogActivity:Activity() {
                     results=items.take(200)
                     status.text="$count lokal indexiert • "+(g ?: "Alle Spiele")+(s?.let { " • $it" } ?: "")+" • "+f.label()+" • "+(if(results.isEmpty()) "Noch keine lokalen Treffer"+(if(periodMore && (f.year!=0 || f.month!=0)) " • Online-Suche verfügbar" else "") else "Treffer "+(skip+1)+"–"+(skip+results.size))
                     list.adapter=ArrayAdapter(this,android.R.layout.simple_list_item_1,results.map { v ->
-                        val state=if(watch.completed(v.id)) " ✓" else if(library.position(v.id)>0) " ▶" else ""
-                        v.title+state+"\n"+listOf(v.game,v.archiveDate).filter { it.isNotBlank() }.joinToString(" • ")
+                        val state=BrowseRules.viewingLabel(library.position(v.id),watch.completed(v.id))
+                        v.title+"\n"+listOf(v.game,v.archiveDate,state).filter { it.isNotBlank() }.joinToString(" • ")
                     })
                     more.visibility=if(items.size>200) View.VISIBLE else View.GONE
                     more.isEnabled=true
@@ -106,7 +106,7 @@ class CatalogActivity:Activity() {
     }
     private fun options(v:Video) {
         val part=SeriesRules.parse(v.title)
-        val labels=mutableListOf("Abspielen","Zur Warteschlange hinzufügen",if(library.find(v.id)?.favorite==true) "Favorit entfernen" else "Favorit hinzufügen","In persönliche Liste speichern")
+        val labels=mutableListOf("Abspielen","Zur Warteschlange hinzufügen",if(library.find(v.id)?.favorite==true) "Favorit entfernen" else "Favorit hinzufügen","In persönliche Liste speichern","Wiedergabestatus ändern")
         if(part!=null && v.game.isNotBlank()) labels.add("Erkannte Serie anzeigen")
         AlertDialog.Builder(this).setTitle(v.title).setItems(labels.toTypedArray()) { _,i ->
             when(i) {
@@ -114,7 +114,8 @@ class CatalogActivity:Activity() {
                 1 -> Toast.makeText(this,if(watch.add(v)) "Hinzugefügt" else "Schon enthalten oder voll",Toast.LENGTH_SHORT).show()
                 2 -> { library.favorite(v); reload(false) }
                 3 -> watch.choosePlaylist(this,v)
-                4 -> { game=v.game; series=part?.name; input.setText(""); restartPeriod(); reload(true) }
+                4 -> watch.viewingMenu(this,v) { reload(false) }
+                5 -> { game=v.game; series=part?.name; input.setText(""); restartPeriod(); reload(true) }
             }
         }.setNegativeButton("Schließen",null).show()
     }

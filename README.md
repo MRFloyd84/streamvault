@@ -5,6 +5,9 @@ Inoffizieller Android- und Google-TV-Client für Gronkh.tv. Keine Verbindung zum
 ## Funktionen
 Archiv, Suche, Favoriten, Verlauf, Wiedergabefortschritt, Kapitel, Tempo, Qualität, Sleep-Timer, Smartphone-PiP und TV-Fernbedienung. Lokaler Archivindex, Spiel-/Serienübersicht, Wiedergabelisten, Wiedergabezeit-Statistik und optionaler HTTPS-Abgleich. Bibliotheksdaten bleiben standardmäßig lokal. Opt-in für Live-Benachrichtigungen und TV-Watch-Next. Update-Prüfungen kontaktieren GitHub; Videos und Metadaten werden vom Originalanbieter geladen.
 
+## Bedienung ab 1.1.0
+Google TV: Extras → Startbereich der App. Weiterschauen → Fortsetzen öffnet das zuletzt angefangene Video. Suche → Letzte Suchen zeigt die lokal gespeicherten Suchbegriffe (maximal acht), auch ohne erneutes Tippen. Smartphone: Extras → Letzte Suchanfragen oder Suche-Taste halten. Video-Optionen → Wiedergabestatus ändern setzt nach Bestätigung den gespeicherten Fortschritt zurück und markiert lokal als gesehen oder ungesehen. Favoriten und bisherige Wiedergabezeit bleiben erhalten. Die Twitch-Anmeldung aus 1.0.2 bleibt optional und unverändert.
+
 ## Installation
 Stabile APKs werden nach Einrichtung der Signatur über GitHub Releases bereitgestellt. Debug-Builds in Actions sind nur zum Testen. Vor einem Signaturwechsel Bibliothek in den Smartphone-Einstellungen als JSON sichern und danach wiederherstellen. Auf TV ist der Export abhängig von der Verfügbarkeit eines Android-Dokumentanbieters; noch nicht getestet.
 

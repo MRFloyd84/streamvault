@@ -22,6 +22,7 @@ class TvActivity : Activity() {
     private val library by lazy { Library(this) }
     private val updater by lazy { Updater(this) }
     private val watch by lazy { WatchTools(this) }
+    private val browse by lazy { BrowsePreferences(this) }
     private val sync by lazy { SyncTools(this) { refresh() } }
     private val archive=linkedMapOf<String,Video>()
     private val visible=mutableListOf<Video>()
@@ -32,6 +33,8 @@ class TvActivity : Activity() {
     private lateinit var more:TextView
     private lateinit var options:TextView
     private var selectedId:String?=null
+    private val selectedByTab=arrayOfNulls<String>(4)
+    private var archiveRequested=false
     private var tab=0
     private var page=1
     private var query=""
@@ -60,9 +63,12 @@ class TvActivity : Activity() {
     }
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
-        tab=(state?.getInt("tab") ?: 0).coerceIn(0,3)
+        tab=(state?.getInt("tab") ?: browse.tvStartTab()).coerceIn(0,3)
         query=state?.getString("query").orEmpty()
-        selectedId=state?.getString("selected")
+        archiveFilter=BrowsePreferences.restoreFilter(state)
+        for(i in selectedByTab.indices) selectedByTab[i]=state?.getString("selected_tab_"+i)
+        selectedId=state?.getString("selected") ?: selectedByTab[tab]
+        browse.rememberTvTab(tab)
         val root=col().apply { setBackgroundColor(Ui.bg); setPadding(dp(32),dp(20),dp(32),dp(16)) }
         val header=row()
         val brand=col()
@@ -83,7 +89,10 @@ class TvActivity : Activity() {
         section.addView(filterButton,LinearLayout.LayoutParams(dp(132),dp(44)))
         options=button("Video-Optionen") { selectedVideo()?.let { videoOptions(it) } ?: Toast.makeText(this,"Zuerst ein Video auswählen.",Toast.LENGTH_SHORT).show() }
         section.addView(options,LinearLayout.LayoutParams(dp(152),dp(44)))
-        more=button("Weitere") { if(tab==0 && !loading && hasNext) load(false) else if(tab==0 && !loading) load(true) }
+        more=button("Weitere") {
+            if(tab==1) visible.firstOrNull()?.let { open(it) }
+            else if(tab==0 && !loading && hasNext) load(false) else if(tab==0 && !loading) load(true)
+        }
         section.addView(more,LinearLayout.LayoutParams(dp(140),dp(44)).apply { leftMargin=dp(8) })
         root.addView(section)
         grid=GridView(this).apply {
@@ -126,16 +135,22 @@ class TvActivity : Activity() {
         navigation()
         refresh()
         nav.getChildAt(tab)?.requestFocus()
-        load(true)
+        if(tab==0) load(true)
         TvWatchNext.intentVideo(this)?.let { open(it) }
     }
     private fun navigation() {
         nav.removeAllViews()
         tabs.forEachIndexed { index,name ->
             nav.addView(button(name,index==tab) {
-                if(tab!=index) { tab=index; selectedId=null; navigation(); refresh(); nav.getChildAt(tab)?.requestFocus() }
+                if(tab!=index) switchTab(index)
             },LinearLayout.LayoutParams(0,dp(48),1f).apply { if(index>0) leftMargin=dp(10) })
         }
+    }
+    private fun switchTab(index:Int) {
+        selectedByTab[tab]=selectedId
+        tab=index; selectedId=selectedByTab[index]; browse.rememberTvTab(tab)
+        navigation(); refresh(); nav.getChildAt(tab)?.requestFocus()
+        if(tab==0 && !archiveRequested) load(true)
     }
     private fun refresh() {
         filterButton.visibility=if(tab==0) View.VISIBLE else View.GONE
@@ -146,7 +161,7 @@ class TvActivity : Activity() {
             1 -> library.all().filter { library.position(it.video.id)>0 }.map { it.video }
             2 -> library.all().filter { it.favorite }.map { it.video }
             3 -> library.all().filter { it.lastPlayed>0 }.map { it.video }
-            else -> archive.values.toList()
+            else -> archive.values.filter { archiveFilter.accepts(it,library.position(it.id)) }
         })
         status.text=when {
             tab==0 && failed -> "Archiv nicht erreichbar"
@@ -155,16 +170,22 @@ class TvActivity : Activity() {
             visible.isEmpty() -> tabs[tab]+"  •  Noch keine Videos"
             else -> tabs[tab]+"  •  "+visible.size
         }
-        more.visibility=if(tab==0) View.VISIBLE else View.GONE
-        more.text=when { loading -> "Lade …"; failed -> "Erneut"; hasNext -> if(archiveFilter.filtered) "Weitersuchen" else "Weitere"; else -> "Aktualisieren" }
-        more.isEnabled=!loading
+        more.visibility=if(tab==0 || (tab==1 && visible.isNotEmpty())) View.VISIBLE else View.GONE
+        more.text=when { tab==1 -> "▶ Fortsetzen"; loading -> "Lade …"; failed -> "Erneut"; hasNext -> if(archiveFilter.filtered) "Weitersuchen" else "Weitere"; else -> "Aktualisieren" }
+        more.contentDescription=if(tab==1) visible.firstOrNull()?.let { "Zuletzt angefangenes Video fortsetzen: "+it.title } ?: "Fortsetzen" else more.text
+        more.isEnabled=if(tab==1) visible.isNotEmpty() else !loading
         options.isEnabled=visible.isNotEmpty()
         adapter.notifyDataSetChanged()
         val position=visible.indexOfFirst { it.id==keep }.coerceAtLeast(0)
-        if(visible.isNotEmpty()) { selectedId=visible[position].id; grid.setSelection(position) }
+        if(visible.isNotEmpty()) {
+            selectedId=visible[position].id
+            selectedByTab[tab]=selectedId
+            if(grid.selectedItemPosition!=position) grid.setSelection(position)
+        }
     }
     private fun load(reset:Boolean) {
         if(!reset && (loading || !hasNext)) return
+        archiveRequested=true
         if(reset) { generation++; archive.clear(); page=1; hasNext=true; scannedPages=0; undated=0 }
         val token=generation; val requested=page; val term=query; val filter=archiveFilter
         loading=true; failed=false; refresh()
@@ -207,20 +228,21 @@ class TvActivity : Activity() {
         val mins=v.seconds/60
         val meta=if(mins>0) (mins/60).toString()+" h "+(mins%60)+" min" else "Video"
         val fav=if(library.find(v.id)?.favorite==true) "  ★" else ""
-        card.addView(label(listOf(meta,v.archiveDate).filter { it.isNotBlank() }.joinToString(" • ")+fav+if(pos>0) "  •  Weiter" else "",12f,Ui.gold))
+        val viewing=BrowseRules.viewingLabel(pos,watch.completed(v.id))
+        card.addView(label(listOf(meta,v.archiveDate,viewing).filter { it.isNotBlank() }.joinToString(" • ")+fav,12f,Ui.gold).apply { maxLines=2; minLines=2; ellipsize=TextUtils.TruncateAt.END })
         val bar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply {
             max=1000; progress=if(v.seconds>0) ((pos.toDouble()/1000/v.seconds)*1000).toInt().coerceIn(0,1000) else 0
             progressTintList=ColorStateList.valueOf(Ui.gold); visibility=if(pos>0) View.VISIBLE else View.INVISIBLE
         }
         card.addView(bar,LinearLayout.LayoutParams(-1,dp(5)))
-        card.contentDescription=v.title+" • "+meta+if(pos>0) " • Weiterschauen" else ""
+        card.contentDescription=listOf(v.title,meta,viewing).filter { it.isNotBlank() }.joinToString(" • ")
         return card
     }
     private fun selectedVideo()=visible.firstOrNull { it.id==selectedId } ?: visible.firstOrNull()
     private fun videoOptions(v:Video) {
         val fav=library.find(v.id)?.favorite==true
-        AlertDialog.Builder(this).setTitle(v.title).setItems(arrayOf("Abspielen",if(fav) "Favorit entfernen" else "Zu Favoriten hinzufügen","Zur Warteschlange hinzufügen","Nach diesem Spiel suchen","In persönliche Liste speichern")) { _,i ->
-            when(i) { 0 -> open(v); 1 -> { library.favorite(v); refresh() }; 2 -> Toast.makeText(this,if(watch.add(v)) "Hinzugefügt" else "Bereits enthalten oder Liste voll",Toast.LENGTH_SHORT).show(); 3 -> changeQuery(v.game.ifBlank { v.title }); 4 -> watch.choosePlaylist(this,v) }
+        AlertDialog.Builder(this).setTitle(v.title).setItems(arrayOf("Abspielen",if(fav) "Favorit entfernen" else "Zu Favoriten hinzufügen","Zur Warteschlange hinzufügen","Nach diesem Spiel suchen","In persönliche Liste speichern","Wiedergabestatus ändern")) { _,i ->
+            when(i) { 0 -> open(v); 1 -> { library.favorite(v); refresh() }; 2 -> Toast.makeText(this,if(watch.add(v)) "Hinzugefügt" else "Bereits enthalten oder Liste voll",Toast.LENGTH_SHORT).show(); 3 -> changeQuery(v.game.ifBlank { v.title }); 4 -> watch.choosePlaylist(this,v); 5 -> watch.viewingMenu(this,v) { refresh() } }
         }.setNegativeButton("Schließen",null).show()
     }
     private fun open(v:Video) {
@@ -231,7 +253,7 @@ class TvActivity : Activity() {
         val input=EditText(this).apply { setSingleLine(); hint="Titel oder Spiel"; setText(query); selectAll() }
         val d=AlertDialog.Builder(this).setTitle("Streams suchen").setView(input)
             .setPositiveButton("Suchen") { _,_ -> changeQuery(input.text.toString().trim()) }
-            .setNeutralButton("Alle Streams") { _,_ -> changeQuery("") }
+            .setNeutralButton("Letzte Suchen") { _,_ -> browse.showSearches(this) { changeQuery(it) } }
             .setNegativeButton("Abbrechen",null).create()
         input.setOnEditorActionListener { _,action,_ ->
             if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
@@ -240,14 +262,16 @@ class TvActivity : Activity() {
         }
         input.imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
         d.show(); input.requestFocus()
-        d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        d.window?.setSoftInputMode(if(browse.searches().isEmpty()) android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE else android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
     }
     private fun changeQuery(term:String) {
-        query=term; tab=0; selectedId=null; navigation(); nav.getChildAt(0)?.requestFocus(); load(true)
+        if(tab!=0) selectedByTab[tab]=selectedId
+        query=term.trim(); browse.remember(query); tab=0; browse.rememberTvTab(tab)
+        selectedId=null; selectedByTab[0]=null; navigation(); nav.getChildAt(0)?.requestFocus(); load(true)
     }
     private fun extras() {
         AlertDialog.Builder(this).setTitle("StreamVault Extras")
-            .setItems(arrayOf("Archivindex & Serien","Warteschlange","Live auf Twitch","Zuschauerstatistik","Gerätesynchronisation","Bibliothek sichern","Bibliothek wiederherstellen","Persönliche Wiedergabelisten","Gronkh live – Benachrichtigung","TV-Startbildschirm")) { _,i ->
+            .setItems(arrayOf("Archivindex & Serien","Warteschlange","Live auf Twitch","Zuschauerstatistik","Gerätesynchronisation","Bibliothek sichern","Bibliothek wiederherstellen","Persönliche Wiedergabelisten","Gronkh live – Benachrichtigung","TV-Startbildschirm","Startbereich der App")) { _,i ->
                 when(i) {
                     0 -> startActivity(Intent(this,CatalogActivity::class.java))
                     1 -> watch.showQueue(this) { refresh() }
@@ -259,6 +283,7 @@ class TvActivity : Activity() {
                     7 -> watch.showPlaylists(this) { refresh() }
                     8 -> LiveAlerts.menu(this)
                     9 -> TvWatchNext.menu(this)
+                    10 -> browse.showTvStart(this)
                 }
             }.setNegativeButton("Schließen",null).show()
     }
@@ -268,13 +293,16 @@ class TvActivity : Activity() {
         BackupTools.result(this,requestCode,resultCode,data) { refresh() }
     }
     private fun info() {
-        AlertDialog.Builder(this).setTitle("StreamVault TV 1.0.2")
-            .setMessage("Inoffizieller Gronkh.tv-Client\n\nOK: Video starten\nOK halten: Favoriten\nIm Player: Steuerkreuz oben oder Menü für Kapitel, Qualität, Tempo und Timer.\n\nVerlauf und Favoriten werden auf diesem Gerät gespeichert. Updates: signierte GitHub Releases.")
+        AlertDialog.Builder(this).setTitle("StreamVault TV 1.1.0")
+            .setMessage("Inoffizieller Gronkh.tv-Client\n\nOK: Video starten\nOK halten: Video-Optionen\nIm Player: Steuerkreuz oben oder Menü für Kapitel, Qualität, Tempo und Timer.\n\nVerlauf und Favoriten werden auf diesem Gerät gespeichert. Updates: signierte GitHub Releases.")
             .setPositiveButton("OK",null).setNeutralButton("Updates prüfen") { _,_ -> updater.check() }.show()
     }
     override fun onResume() { super.onResume(); if(::adapter.isInitialized) { refresh(); updater.onResume(); sync.onResume() } }
     override fun onSaveInstanceState(outState:Bundle) {
         outState.putInt("tab",tab); outState.putString("query",query); outState.putString("selected",selectedId)
+        selectedByTab[tab]=selectedId
+        for(i in selectedByTab.indices) outState.putString("selected_tab_"+i,selectedByTab[i])
+        BrowsePreferences.saveFilter(outState,archiveFilter)
         super.onSaveInstanceState(outState)
     }
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }

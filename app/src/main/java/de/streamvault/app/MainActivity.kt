@@ -21,6 +21,7 @@ class MainActivity : Activity() {
     private val library by lazy { Library(this) }
     private val updater by lazy { Updater(this) }
     private val watch by lazy { WatchTools(this) }
+    private val browse by lazy { BrowsePreferences(this) }
     private val sync by lazy { SyncTools(this) { refresh() } }
     private val archive=linkedMapOf<String,Video>()
     private val visible=mutableListOf<Video>()
@@ -32,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var nav:LinearLayout
     private lateinit var footer:TextView
     private var tab=0
+    private var archiveRequested=false
     private var page=1
     private var query=""
     private var loading=false
@@ -50,6 +52,9 @@ class MainActivity : Activity() {
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
         if(Device.isTv(this)) { startActivity(Intent(this,TvActivity::class.java)); finish(); return }
+        tab=(state?.getInt("tab") ?: 0).coerceIn(0,3)
+        query=state?.getString("query").orEmpty()
+        archiveFilter=BrowsePreferences.restoreFilter(state)
         val root=column().apply { setBackgroundColor(Ui.bg); setPadding(dp(14),dp(10),dp(14),dp(8)) }
         val header=row()
         val brand=column()
@@ -64,10 +69,13 @@ class MainActivity : Activity() {
         search=EditText(this).apply {
             hint="Streams suchen"; setHintTextColor(Ui.muted); setTextColor(Color.WHITE)
             textSize=16f; setSingleLine(); imeOptions=EditorInfo.IME_ACTION_SEARCH
-            background=Ui.shape(this@MainActivity,Ui.panel); setPadding(dp(12),0,dp(12),0)
+            background=Ui.shape(this@MainActivity,Ui.panel); setPadding(dp(12),0,dp(12),0); setText(query)
         }
         searchBar.addView(search,LinearLayout.LayoutParams(0,dp(48),1f))
-        searchBar.addView(Ui.action(this,"Suchen") { startSearch() },LinearLayout.LayoutParams(dp(88),dp(48)).apply { leftMargin=dp(8) })
+        searchBar.addView(Ui.action(this,"Suchen") { startSearch() }.apply {
+            contentDescription="Suchen; lang drücken für letzte Suchanfragen"
+            setOnLongClickListener { browse.showSearches(this@MainActivity) { changeQuery(it) }; true }
+        },LinearLayout.LayoutParams(dp(88),dp(48)).apply { leftMargin=dp(8) })
         search.setOnEditorActionListener { _,action,_ -> if(action==EditorInfo.IME_ACTION_SEARCH) { startSearch(); true } else false }
         root.addView(searchBar)
         val section=row()
@@ -99,13 +107,13 @@ class MainActivity : Activity() {
         root.addView(nav)
         setContentView(root)
         navigation()
-        load(true)
+        if(tab==0) load(true) else refresh()
     }
     private fun navigation() {
         nav.removeAllViews()
         tabs.forEachIndexed { index,name ->
             nav.addView(Ui.action(this,name,tab==index) {
-                if(tab!=index) { tab=index; navigation(); refresh(); list.setSelection(0) }
+                if(tab!=index) { tab=index; navigation(); refresh(); list.setSelection(0); if(tab==0 && !archiveRequested) load(true) }
             },LinearLayout.LayoutParams(0,dp(52),1f).apply { if(index>0) leftMargin=dp(5) })
         }
     }
@@ -117,7 +125,7 @@ class MainActivity : Activity() {
             1 -> library.all().filter { library.position(it.video.id)>0 }.map { it.video }
             2 -> library.all().filter { it.favorite }.map { it.video }
             3 -> library.all().filter { it.lastPlayed>0 }.map { it.video }
-            else -> archive.values.toList()
+            else -> archive.values.filter { archiveFilter.accepts(it,library.position(it.id)) }
         })
         searchBar.visibility=if(tab==0) View.VISIBLE else View.GONE
         footer.visibility=if(tab==0 && (hasNext || loading)) View.VISIBLE else View.GONE
@@ -132,14 +140,15 @@ class MainActivity : Activity() {
         }
         adapter.notifyDataSetChanged()
     }
-    private fun startSearch() {
-        query=search.text.toString().trim()
+    private fun startSearch() { changeQuery(search.text.toString()) }
+    private fun changeQuery(term:String) {
+        query=term.trim(); browse.remember(query); tab=0; search.setText(query); navigation()
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(search.windowToken,0)
-        search.clearFocus()
-        load(true)
+        search.clearFocus(); load(true)
     }
     private fun load(reset:Boolean) {
         if(!reset && (loading || !hasNext)) return
+        archiveRequested=true
         if(reset) { generation++; archive.clear(); page=1; hasNext=true; scannedPages=0; undated=0; list.setSelection(0) }
         val token=generation; val requested=page; val term=query; val filter=archiveFilter
         loading=true; failed=false; refresh()
@@ -193,13 +202,15 @@ class MainActivity : Activity() {
         val bottom=row()
         val mins=v.seconds/60
         val duration=if(mins>0) (mins/60).toString()+" h "+(mins%60)+" min" else "Video"
-        bottom.addView(text(listOf(duration,v.archiveDate).filter { it.isNotBlank() }.joinToString(" • ")+if(pos>0) "  •  "+(pos/60000)+" min gesehen" else "",12f,Ui.muted),LinearLayout.LayoutParams(0,-2,1f))
+        val completed=watch.completed(v.id)
+        val viewing=BrowseRules.viewingLabel(pos,completed)
+        bottom.addView(text(listOf(duration,v.archiveDate,viewing).filter { it.isNotBlank() }.joinToString(" • "),12f,Ui.muted),LinearLayout.LayoutParams(0,-2,1f))
         val fav=library.find(v.id)?.favorite==true
         bottom.addView(Ui.action(this,if(fav) "★" else "☆") {
             val on=library.favorite(v); refresh()
             Toast.makeText(this,if(on) "Favorit gespeichert" else "Favorit entfernt",Toast.LENGTH_SHORT).show()
         }.apply { contentDescription=if(fav) "Favorit entfernen" else "Favorit hinzufügen" })
-        bottom.addView(Ui.action(this,if(pos>0) "▶ Weiter" else "▶ Play",true) { open(v) },LinearLayout.LayoutParams(-2,dp(48)).apply { leftMargin=dp(5) })
+        bottom.addView(Ui.action(this,if(pos>0) "▶ Weiter" else if(completed) "▶ Erneut" else "▶ Play",true) { open(v) },LinearLayout.LayoutParams(-2,dp(48)).apply { leftMargin=dp(5) })
         card.addView(bottom)
         return card
     }
@@ -208,17 +219,18 @@ class MainActivity : Activity() {
         startActivity(WatchTools.intent(this,v))
     }
     private fun videoOptions(v:Video) {
-        AlertDialog.Builder(this).setTitle(v.title).setItems(arrayOf("Abspielen","Zur Warteschlange hinzufügen","Nach diesem Spiel suchen","In persönliche Liste speichern")) { _,i ->
+        AlertDialog.Builder(this).setTitle(v.title).setItems(arrayOf("Abspielen","Zur Warteschlange hinzufügen","Nach diesem Spiel suchen","In persönliche Liste speichern","Wiedergabestatus ändern")) { _,i ->
             when(i) {
                 0 -> open(v)
                 1 -> Toast.makeText(this,if(watch.add(v)) "Hinzugefügt" else "Bereits enthalten oder Liste voll",Toast.LENGTH_SHORT).show()
-                2 -> { tab=0; navigation(); query=v.game.ifBlank { v.title }; search.setText(query); load(true) }
+                2 -> changeQuery(v.game.ifBlank { v.title })
                 3 -> watch.choosePlaylist(this,v)
+                4 -> watch.viewingMenu(this,v) { refresh() }
             }
         }.setNegativeButton("Schließen",null).show()
     }
     private fun extras() {
-        AlertDialog.Builder(this).setTitle("StreamVault").setItems(arrayOf("Archivindex & Serien","Warteschlange","Live auf Twitch","Zuschauerstatistik","Gerätesynchronisation","Persönliche Wiedergabelisten","Gronkh live – Benachrichtigung")) { _,i ->
+        AlertDialog.Builder(this).setTitle("StreamVault").setItems(arrayOf("Archivindex & Serien","Warteschlange","Live auf Twitch","Zuschauerstatistik","Gerätesynchronisation","Persönliche Wiedergabelisten","Gronkh live – Benachrichtigung","Letzte Suchanfragen")) { _,i ->
             when(i) {
                 0 -> startActivity(Intent(this,CatalogActivity::class.java))
                 1 -> watch.showQueue(this) { refresh() }
@@ -227,6 +239,7 @@ class MainActivity : Activity() {
                 4 -> sync.menu()
                 5 -> watch.showPlaylists(this) { refresh() }
                 6 -> LiveAlerts.menu(this)
+                7 -> browse.showSearches(this) { changeQuery(it) }
             }
         }.setNegativeButton("Schließen",null).show()
     }
@@ -234,17 +247,17 @@ class MainActivity : Activity() {
         val games=archive.values.map { it.game }.filter { it.isNotBlank() }.distinct().sorted()
         if(games.isEmpty()) { Toast.makeText(this,"Keine Spiel-Metadaten im geladenen Archiv",Toast.LENGTH_LONG).show(); return }
         AlertDialog.Builder(this).setTitle("Spiele im Archiv").setItems(games.toTypedArray()) { _,i ->
-            tab=0; navigation(); query=games[i]; search.setText(query); load(true)
+            changeQuery(games[i])
         }.setNegativeButton("Schließen",null).show()
     }
     private fun settings() {
         val options=arrayOf("App-Updates prüfen","Bibliothek sichern (JSON)","Bibliothek wiederherstellen (JSON)","Über StreamVault")
-        AlertDialog.Builder(this).setTitle("StreamVault 1.0.2").setItems(options) { _,which ->
+        AlertDialog.Builder(this).setTitle("StreamVault 1.1.0").setItems(options) { _,which ->
             when(which) {
                 0 -> updater.check()
                 1 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"streamvault-backup.json"),101)
                 2 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),102)
-                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 1.0.2\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
+                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 1.1.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
             }
         }.show()
     }
@@ -268,5 +281,10 @@ class MainActivity : Activity() {
         refresh()
     }
     override fun onResume() { super.onResume(); if(::adapter.isInitialized) { refresh(); updater.onResume(); sync.onResume() } }
+    override fun onSaveInstanceState(outState:Bundle) {
+        outState.putInt("tab",tab); outState.putString("query",query)
+        BrowsePreferences.saveFilter(outState,archiveFilter)
+        super.onSaveInstanceState(outState)
+    }
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
 }
