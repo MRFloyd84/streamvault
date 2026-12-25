@@ -1,0 +1,28 @@
+name: Diagnostic public YouTube metadata
+on:
+  push:
+    branches: ["test/1.2.0-feed-probe"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect official Atom feed structure
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 25 --max-filesize 2000000 -D /tmp/feed-headers.txt 'https://www.youtube.com/xml/feeds/videos.xml?channel_id=UCYJ61XIK64sp6ZFFS8sctxw' > /tmp/gronkh-feed.xml
+          grep -iE '^(HTTP/|content-type:|content-length:)' /tmp/feed-headers.txt || true
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+          root=ET.parse("/tmp/gronkh-feed.xml").getroot()
+          print("Root:",root.tag)
+          print("Child tags:",Counter(x.tag for x in root))
+          entries=[x for x in root.iter() if x.tag.split("}")[-1]=="entry"]
+          print("Entry count:",len(entries))
+          print("Root channel fields:",[(x.tag,x.text) for x in root if x.tag.split("}")[-1]=="channelId"])
+          print("Channel fields:",Counter((x.tag,x.text) for e in entries for x in e if x.tag.split("}")[-1]=="channelId"))
+          print("Example entry field names:",[x.tag for x in entries[0]] if entries else [])
+          PY
