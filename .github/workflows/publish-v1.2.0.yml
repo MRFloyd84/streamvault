@@ -1,0 +1,53 @@
+name: Publish verified 1.2.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v1.2.0.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: streamvault-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Fetch already signed and tested release candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download 51812308928 --repo "$GITHUB_REPOSITORY" --name StreamVault-v1.2.0-signed --dir dist
+          (cd dist && sha256sum -c streamvault.apk.sha256)
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          report=$("$tools/apksigner" verify --verbose --print-certs dist/streamvault.apk)
+          fingerprint=$(printf '%s\n' "$report" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          test "$fingerprint" = "b6d245aad4b6bceae1322a17c5ff6afac8b7d4fa522df941c527ea72f3f16aa1"
+          "$tools/aapt" dump badging dist/streamvault.apk | grep -F "package: name='de.streamvault.app' versionCode='19' versionName='1.2.0'"
+          echo "Verified original candidate APK, version and signing certificate."
+      - name: Publish latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v1.2.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v1.2.0 already exists; refusing to overwrite the release."
+            exit 1
+          fi
+          awk '/^# StreamVault / { if (++n==2) exit } { print }' CHANGELOG.md > /tmp/streamvault-notes.md
+          gh release create v1.2.0 dist/streamvault.apk dist/streamvault.apk.sha256 --repo "$GITHUB_REPOSITORY" --target 604314af251dd90f7f6e27d4e00fc0c6843a31d0 --title "StreamVault 1.2.0" --notes-file /tmp/streamvault-notes.md --latest
+          gh release view v1.2.0 --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets,url
