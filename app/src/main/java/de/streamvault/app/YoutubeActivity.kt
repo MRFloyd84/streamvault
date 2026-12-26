@@ -220,11 +220,11 @@ class YoutubeActivity:Activity() {
         AlertDialog.Builder(this).setTitle("YouTube-Einstellungen")
             .setItems(arrayOf(if(hasKey) "Data-API-Schlüssel ändern" else "Älteres Archiv • API-Schlüssel einrichten",
                 if(external) "Wiedergabe: offizielle YouTube-App (ändern)" else "Wiedergabe: eingebetteter Player (ändern)",
-                "YouTube-Hauptkanal öffnen")) { _,i ->
+                "YouTube-Hauptkanal öffnen","Vollständige Datensicherung")) { _,i ->
                 when(i) { 0 -> keyDialog(); 1 -> {
                     library.setPreferExternal(!external)
                     Toast.makeText(this,if(!external) "YouTube-App bevorzugt" else "Eingebetteter Player bevorzugt",Toast.LENGTH_SHORT).show()
-                }; 2 -> YoutubeOpen.external(this,YtRules.CHANNEL_URL) }
+                }; 2 -> YoutubeOpen.external(this,YtRules.CHANNEL_URL); 3 -> startActivity(Intent(this,SecureBackupActivity::class.java)) }
             }.setNegativeButton("Schließen",null).show()
     }
     private fun keyDialog() = YoutubeKeyDialog.show(this,library) {
@@ -233,4 +233,5 @@ class YoutubeActivity:Activity() {
     override fun onResume() { super.onResume(); if(::adapter.isInitialized) { if(requestedKey!=null && requestedKey!=library.apiKey()) load(true) else refresh() } }
     override fun onDestroy() { generation++; worker.shutdownNow(); super.onDestroy() }
 }
+
 

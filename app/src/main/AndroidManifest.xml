@@ -13,6 +13,7 @@
         <activity android:name=".YoutubeActivity" android:exported="false"/>
         <activity android:name=".YoutubePlaylistActivity" android:exported="false"/>
         <activity android:name=".YoutubePlayerActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"/>
+        <activity android:name=".SecureBackupActivity" android:exported="false"/>
         <activity android:name=".PlayerActivity" android:exported="false" android:supportsPictureInPicture="true" android:resizeableActivity="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"/>
         <activity android:name=".TvActivity" android:exported="true" android:screenOrientation="landscape">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>

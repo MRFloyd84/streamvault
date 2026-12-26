@@ -21,6 +21,7 @@ class SyncTools(private val activity:Activity,private val refresh:()->Unit) {
             .callTimeout(30,TimeUnit.SECONDS).followRedirects(false).build()
         private const val limit=4*1024*1024
         private val busy=java.util.concurrent.atomic.AtomicBoolean(false)
+        fun syncInProgress()=busy.get()
         private var lastAuto=0L
     }
     private val prefs=activity.getSharedPreferences("sync",Context.MODE_PRIVATE)
@@ -182,3 +183,4 @@ class SyncTools(private val activity:Activity,private val refresh:()->Unit) {
         }
     }
 }
+

@@ -70,7 +70,7 @@ object YoutubeApi {
     private val http=OkHttpClient.Builder().connectTimeout(12,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
     private fun get(url:String):ByteArray {
-        val req=Request.Builder().url(url).header("User-Agent","StreamVault/1.3.1 (Android)").build()
+        val req=Request.Builder().url(url).header("User-Agent","StreamVault/1.3.2 (Android)").build()
         http.newCall(req).execute().use { r ->
             if(!r.isSuccessful) error("YouTube-Anfrage: HTTP "+r.code)
             val body=r.body ?: error("Leere YouTube-Antwort")

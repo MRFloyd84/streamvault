@@ -1,3 +1,10 @@
+# StreamVault 1.3.2 – Passwortgeschützte Datensicherung
+
+- Vollständige portable .svb-Sicherung einschließlich gespeichertem YouTube-API-Schlüssel, beiden Bibliotheken, Fortschritt, Verlauf, persönlichen Listen, Warteschlange, Statistik und ausgewählten Einstellungen.
+- AES-256-GCM mit individuellem Sicherungspasswort; vollständige Prüfung vor Wiederherstellung und ausdrückliche Bestätigung bei Ersetzen des Sicherungsstands.
+- TV: lokaler QR-WLAN-Transfer direkt zum Smartphone/PC für Download und Wiederherstellung, auch ohne Android-Dateidialog; Dateidialog bleibt optional.
+- Twitch-Anmeldung, Sync-Zugangsdaten, Geräteberechtigungen und Cache nicht migriert. Automatischer Sync wird nach Restore pausiert. Alte JSON-Bibliothekssicherung bleibt verfügbar.
+
 # StreamVault 1.3.1 – Vollbild und YouTube-Einrichtung
 
 - Google TV: eigene Vollbild-Taste direkt rechts neben Abspielen/Pause; der offizielle IFrame wird ohne Neustart auf den gesamten Bildschirm vergrößert. OK steuert Wiedergabe/Pause, Zurück, Menü oder Pfeil hoch/runter verlässt Vollbild und setzt den Fokus zurück auf Vollbild.
@@ -137,4 +144,5 @@
 - Optionaler eigener HTTPS-Snapshot-Sync; Server separat einrichten, kein automatisches Zusammenführen.
 
 Die Wiedergabe-Engine bleibt Media3/HLS. Funktionen noch nicht auf Geräten getestet.
+
 

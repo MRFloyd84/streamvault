@@ -268,13 +268,14 @@ class MainActivity : Activity() {
         }.setNegativeButton("Schließen",null).show()
     }
     private fun settings() {
-        val options=arrayOf("App-Updates prüfen","Bibliothek sichern (JSON)","Bibliothek wiederherstellen (JSON)","Über StreamVault")
-        AlertDialog.Builder(this).setTitle("StreamVault 1.3.0").setItems(options) { _,which ->
+        val options=arrayOf("App-Updates prüfen","Vollständige Datensicherung","Bibliothek sichern (JSON)","Bibliothek wiederherstellen (JSON)","Über StreamVault")
+        AlertDialog.Builder(this).setTitle("StreamVault 1.3.2").setItems(options) { _,which ->
             when(which) {
                 0 -> updater.check()
-                1 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"streamvault-backup.json"),101)
-                2 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),102)
-                3 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 1.3.0\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
+                1 -> startActivity(Intent(this,SecureBackupActivity::class.java))
+                2 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"streamvault-backup.json"),101)
+                3 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),102)
+                4 -> AlertDialog.Builder(this).setTitle("StreamVault").setMessage("Inoffizieller Client • Version 1.3.2\n\nVideos bleiben beim Anbieter. Favoriten und Verlauf sind lokal. Updates über signierte GitHub Releases.").setPositiveButton("OK",null).show()
             }
         }.show()
     }
@@ -305,3 +306,4 @@ class MainActivity : Activity() {
     }
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
 }
+

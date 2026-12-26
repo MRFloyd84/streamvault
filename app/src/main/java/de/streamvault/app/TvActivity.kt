@@ -349,19 +349,20 @@ class TvActivity : Activity() {
     }
     private fun extras() {
         AlertDialog.Builder(this).setTitle("StreamVault Extras")
-            .setItems(arrayOf("Archivindex & Serien","Warteschlange","Live auf Twitch","Zuschauerstatistik","Gerätesynchronisation","Bibliothek sichern","Bibliothek wiederherstellen","Persönliche Wiedergabelisten","Gronkh live – Benachrichtigung","TV-Startbildschirm","Startbereich der App")) { _,i ->
+            .setItems(arrayOf("Archivindex & Serien","Warteschlange","Live auf Twitch","Zuschauerstatistik","Gerätesynchronisation","Vollständige Datensicherung","Bibliothek sichern (JSON)","Bibliothek wiederherstellen (JSON)","Persönliche Wiedergabelisten","Gronkh live – Benachrichtigung","TV-Startbildschirm","Startbereich der App")) { _,i ->
                 when(i) {
                     0 -> startActivity(Intent(this,CatalogActivity::class.java))
                     1 -> watch.showQueue(this) { refresh() }
                     2 -> watch.live(this)
                     3 -> AlertDialog.Builder(this).setTitle("Zuschauerstatistik").setMessage(watch.summary()).setPositiveButton("OK",null).show()
                     4 -> sync.menu()
-                    5 -> BackupTools.pick(this,false)
-                    6 -> BackupTools.pick(this,true)
-                    7 -> watch.showPlaylists(this) { refresh() }
-                    8 -> LiveAlerts.menu(this)
-                    9 -> TvWatchNext.menu(this)
-                    10 -> browse.showTvStart(this)
+                    5 -> startActivity(Intent(this,SecureBackupActivity::class.java))
+                    6 -> BackupTools.pick(this,false)
+                    7 -> BackupTools.pick(this,true)
+                    8 -> watch.showPlaylists(this) { refresh() }
+                    9 -> LiveAlerts.menu(this)
+                    10 -> TvWatchNext.menu(this)
+                    11 -> browse.showTvStart(this)
                 }
             }.setNegativeButton("Schließen",null).show()
     }
@@ -371,7 +372,7 @@ class TvActivity : Activity() {
         BackupTools.result(this,requestCode,resultCode,data) { refresh() }
     }
     private fun info() {
-        AlertDialog.Builder(this).setTitle("StreamVault TV 1.3.0")
+        AlertDialog.Builder(this).setTitle("StreamVault TV 1.3.2")
             .setMessage("Inoffizieller Gronkh.tv-Client\n\nOK: Video starten\nOK halten: Video-Optionen\nIm Player: Steuerkreuz oben oder Menü für Kapitel, Qualität, Tempo und Timer.\n\nVerlauf und Favoriten werden auf diesem Gerät gespeichert. Updates: signierte GitHub Releases.")
             .setPositiveButton("OK",null).setNeutralButton("Updates prüfen") { _,_ -> updater.check() }.show()
     }
@@ -385,3 +386,4 @@ class TvActivity : Activity() {
     }
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
 }
+

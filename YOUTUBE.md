@@ -20,3 +20,7 @@ Der Tab Playlists zeigt die öffentlichen Kanal-Playlists (offizielle Data API, 
 Google TV: Die native Taste **Vollbild** direkt rechts neben Abspielen/Pause blendet die StreamVault-Leiste aus und vergrößert denselben offiziellen IFrame, ohne das Video neu zu laden. OK pausiert/startet. Zurück, Menü oder Pfeil nach oben/unten kehrt zur Leiste zurück; Fokus landet auf Vollbild. Original-Player mit dessen eigenen Bedienelementen bleibt separat verfügbar.
 
 Playlists → Einrichten bzw. YouTube-Einstellungen: Der gemeinsame Dialog zeigt auf TV einen QR-Code zur [Schritt-für-Schritt-Anleitung](API-SETUP.md). Der eingegebene Schlüssel wird mit einer echten offiziellen Playlist-Anfrage geprüft. Er wird nur bei Erfolg lokal gespeichert; ein zuvor gültiger Schlüssel bleibt bei fehlgeschlagener Prüfung erhalten. Keine gemeinsame oder im APK vorinstallierte API-Kennung.
+
+
+## Ab 1.3.2
+Der eigene API-Schlüssel kann in einer passwortgeschützten [vollständigen Datensicherung](BACKUP.md) exportiert und nach Neuinstallation lokal wiederhergestellt werden. Alte JSON-Exporte und HTTPS-Bibliothekssync enthalten den Schlüssel weiterhin nicht. Passwort separat aufbewahren.
