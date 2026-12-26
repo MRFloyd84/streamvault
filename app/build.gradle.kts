@@ -9,8 +9,8 @@ android {
         applicationId = "de.streamvault.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 20
-        versionName = "1.3.0"
+        versionCode = 21
+        versionName = "1.3.1"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -30,3 +30,4 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil:2.7.0")
 }
+

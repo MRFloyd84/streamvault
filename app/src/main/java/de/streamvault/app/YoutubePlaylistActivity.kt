@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Bundle
-import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -56,7 +55,7 @@ class YoutubePlaylistActivity:Activity() {
         head.addView(title,LinearLayout.LayoutParams(0,-2,1f))
         search=Ui.action(this,"Suche") { searchDialog() }
         head.addView(search)
-        head.addView(Ui.action(this,"API") { keyDialog() }.apply { contentDescription="YouTube-API-Schlüssel einrichten" })
+        head.addView(Ui.action(this,"Einrichten") { keyDialog() }.apply { contentDescription="YouTube-API-Schlüssel einrichten" })
         root.addView(head)
         status=label("",14f,Ui.muted,true).apply { setPadding(0,dp(7),0,dp(7)) }
         root.addView(status)
@@ -140,7 +139,7 @@ class YoutubePlaylistActivity:Activity() {
         val token=if(p==null) playlistPage else videoPage
         val count=if(p==null) visiblePlaylists.size else visibleVideos.size
         status.text=when {
-            noKey -> "Für die vollständigen öffentlichen Playlists ist ein eigener YouTube-API-Schlüssel nötig. Ohne Schlüssel kannst du die Playlist-Seite direkt öffnen."
+            noKey -> "Playlists in StreamVault freischalten: Einmalig mit deinem Google-Konto einrichten. Alternativ direkt in YouTube öffnen."
             busy -> if(p==null) "Gronkhs Playlists werden geladen …" else "Folgen werden geladen …"
             failed -> "YouTube Data API nicht erreichbar • Schlüssel oder Kontingent prüfen"
             p==null -> "$count Playlists"+(if(listQuery.isNotBlank()) " • Suche: "+listQuery else "")+
@@ -148,7 +147,7 @@ class YoutubePlaylistActivity:Activity() {
             else -> "$count Folgen vom Hauptkanal • YouTube-Reihenfolge"+(if(videoQuery.isNotBlank()) " • Suche: "+videoQuery else "")+
                 (if(token!=null) " • weitere Seiten verfügbar" else "")
         }
-        more.text=when { noKey -> "API-Schlüssel einrichten"; busy -> "Lade …"; failed -> "Erneut versuchen"; token!=null -> "Weitere laden"; else -> "Aktualisieren" }
+        more.text=when { noKey -> "Einrichten"; busy -> "Lade …"; failed -> "Erneut versuchen"; token!=null -> "Weitere laden"; else -> "Aktualisieren" }
         more.isEnabled=!busy
         external.text=if(p==null) "Kanal-Playlists öffnen" else "Playlist in YouTube"
         search.isEnabled=!noKey
@@ -225,27 +224,14 @@ class YoutubePlaylistActivity:Activity() {
             }.setNeutralButton("Alle") { _,_ -> if(selected==null) listQuery="" else videoQuery=""; refresh() }
             .setNegativeButton("Abbrechen",null).show()
     }
-    private fun keyDialog() {
-        val input=EditText(this).apply { setSingleLine(); hint="Eigener YouTube Data API v3 Schlüssel"; inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
-        val container=col().apply {
-            setPadding(dp(18),dp(8),dp(18),dp(8))
-            addView(label("Der Schlüssel wird nur auf diesem Gerät gespeichert. Mit aktivierter YouTube Data API v3 können alle öffentlich abrufbaren Playlists des Gronkh-Hauptkanals geladen werden.",13f,Ui.muted))
-            addView(input)
-        }
-        val d=AlertDialog.Builder(this).setTitle("YouTube-API-Schlüssel").setView(container)
-            .setPositiveButton("Speichern",null).setNeutralButton("Entfernen") { _,_ ->
-                library.setApiKey(""); generation++; selected=null; playlists.clear(); videos.clear(); playlistPage=null; videoPage=null; busy=false; failed=false; refresh()
-            }.setNegativeButton("Abbrechen",null).create()
-        d.setOnShowListener { d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val key=input.text.toString().trim()
-            if(!key.matches(Regex("[A-Za-z0-9_-]{20,120}"))) { input.error="Ungültiger Schlüssel"; return@setOnClickListener }
-            library.setApiKey(key); d.dismiss(); generation++; selected=null; playlistPage=null; videoPage=null; playlists.clear(); videos.clear(); listQuery=""; videoQuery=""; busy=false; failed=false
-            load(true)
-        } }
-        d.show()
+    private fun keyDialog() = YoutubeKeyDialog.show(this,library) {
+        generation++; selected=null; playlistPage=null; videoPage=null
+        playlists.clear(); videos.clear(); listQuery=""; videoQuery=""; busy=false; failed=false
+        if(library.apiKey().isNotBlank()) load(true) else refresh()
     }
     @Deprecated("Legacy back")
     override fun onBackPressed() { goBack() }
     override fun onResume() { super.onResume(); if(::adapter.isInitialized) refresh() }
     override fun onDestroy() { generation++; worker.shutdownNow(); super.onDestroy() }
 }
+

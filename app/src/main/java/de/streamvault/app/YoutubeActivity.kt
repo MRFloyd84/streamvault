@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
-import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -228,18 +227,10 @@ class YoutubeActivity:Activity() {
                 }; 2 -> YoutubeOpen.external(this,YtRules.CHANNEL_URL) }
             }.setNegativeButton("Schließen",null).show()
     }
-    private fun keyDialog() {
-        val input=EditText(this).apply { setSingleLine(); hint="Eigener YouTube Data API v3 Schlüssel"; inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
-        val body=col().apply { setPadding(dp(18),dp(8),dp(18),dp(8)); addView(label("Optional: eigenen Schlüssel in Google Cloud für YouTube Data API v3 erstellen. Nur lokal auf diesem Gerät gespeichert; niemals an StreamVault-Server gesendet. Ohne Schlüssel sind neue Uploads verfügbar; ältere Videos und echte Kanal-Playlists benötigen den Schlüssel. API-Suche hat Anbieterlimits.",13f,Ui.muted)); addView(input) }
-        val d=AlertDialog.Builder(this).setTitle("YouTube-Archivschlüssel").setView(body)
-            .setPositiveButton("Speichern",null).setNeutralButton("Schlüssel entfernen") { _,_ -> library.setApiKey(""); mode=0; navigation(); load(true) }.setNegativeButton("Abbrechen",null).create()
-        d.setOnShowListener { d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val key=input.text.toString().trim()
-            if(!key.matches(Regex("[A-Za-z0-9_-]{20,120}"))) { input.error="Ungültiger Schlüssel"; return@setOnClickListener }
-            library.setApiKey(key); d.dismiss(); mode=0; navigation(); load(true)
-        } }
-        d.show()
+    private fun keyDialog() = YoutubeKeyDialog.show(this,library) {
+        mode=0; navigation(); load(true)
     }
     override fun onResume() { super.onResume(); if(::adapter.isInitialized) { if(requestedKey!=null && requestedKey!=library.apiKey()) load(true) else refresh() } }
     override fun onDestroy() { generation++; worker.shutdownNow(); super.onDestroy() }
 }
+

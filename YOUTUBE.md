@@ -13,3 +13,10 @@ Bei der Abnahme: 1.0.1 direkt auf 1.2.0 aktualisieren (ohne Zwischeninstallation
 Google TV: Ein Video auswählen; der eingebettete Player wird nach tatsächlicher Sichtbarkeit zum Abspielen aufgefordert. Große goldene Abspielen-/Pause-Taste ist im Fokus; links/rechts wechselt zwischen den nativen Tasten. Original-Player ermöglicht die unveränderte YouTube-Bedienung (Qualität, Untertitel, Lautstärke, Fortschrittsregler usw.). Zurück/Menü führt wieder zu den nativen Tasten. Bei nicht unterstützter Wiedergabe YouTube-App verwenden. 
 
 Der Tab Playlists zeigt die öffentlichen Kanal-Playlists (offizielle Data API, eigener API-Schlüssel erforderlich) und deren Videos in YouTube-Reihenfolge. Jede Playlist und jede Folge wird auf die Hauptkanal-ID geprüft. Die Suche filtert geladene Seiten; Weitere laden lädt die nächste Seite. Ohne Schlüssel ist Kanal-Playlists öffnen verfügbar. Die Wiedergabe und Favoriten funktionieren wie bei den Uploads. Keine automatische Wiedergabe weiterer Folgen in dieser Version.
+
+
+## Ab 1.3.1
+
+Google TV: Die native Taste **Vollbild** direkt rechts neben Abspielen/Pause blendet die StreamVault-Leiste aus und vergrößert denselben offiziellen IFrame, ohne das Video neu zu laden. OK pausiert/startet. Zurück, Menü oder Pfeil nach oben/unten kehrt zur Leiste zurück; Fokus landet auf Vollbild. Original-Player mit dessen eigenen Bedienelementen bleibt separat verfügbar.
+
+Playlists → Einrichten bzw. YouTube-Einstellungen: Der gemeinsame Dialog zeigt auf TV einen QR-Code zur [Schritt-für-Schritt-Anleitung](API-SETUP.md). Der eingegebene Schlüssel wird mit einer echten offiziellen Playlist-Anfrage geprüft. Er wird nur bei Erfolg lokal gespeichert; ein zuvor gültiger Schlüssel bleibt bei fehlgeschlagener Prüfung erhalten. Keine gemeinsame oder im APK vorinstallierte API-Kennung.

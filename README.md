@@ -5,6 +5,9 @@ Inoffizieller Android- und Google-TV-Client für Gronkh.tv. Keine Verbindung zum
 ## Funktionen
 Archiv, Suche, Favoriten, Verlauf, Wiedergabefortschritt, Kapitel, Tempo, Qualität, Sleep-Timer, Smartphone-PiP und TV-Fernbedienung. Lokaler Archivindex, Spiel-/Serienübersicht, Wiedergabelisten, Wiedergabezeit-Statistik und optionaler HTTPS-Abgleich. Bibliotheksdaten bleiben standardmäßig lokal. Opt-in für Live-Benachrichtigungen und TV-Watch-Next. Update-Prüfungen kontaktieren GitHub; Videos und Metadaten werden vom Originalanbieter geladen.
 
+## Bedienung ab 1.3.1
+Google TV: Beim YouTube-Video einmal nach rechts auf **Vollbild**. **OK** pausiert/startet, **Zurück** oder **↑/↓** zeigt wieder die Tasten. Playlists und Archiv: **Einrichten** zeigt einen QR-Code zur [einmaligen Google-Einrichtung](API-SETUP.md) und prüft den Schlüssel vor dem Speichern.
+
 ## Bedienung ab 1.3.0
 YouTube auf TV: native Abspielen-/Pause-Taste mit einfacher Fernbedienungssteuerung; Original-Player bewusst öffnen und mit Zurück/Menü verlassen. Playlists des Hauptkanals mit optionalem eigenem YouTube Data API-Schlüssel, andernfalls offizielle Playlist-Seite. Details in YOUTUBE.md.
 
@@ -21,3 +24,4 @@ Stabile APKs werden nach Einrichtung der Signatur über GitHub Releases bereitge
 Vor öffentlicher Verteilung API-Nutzung und Markenrechte mit dem Anbieter klären. Keine offizielle App. Schnittstellenreferenz: https://github.com/CE-Repo/plugin.video.gronkhtv (MIT, Copyright 2026 U3knOwn). Eigenständige Android-Implementierung. Die Freigabe einer eigenen Quellcode-Lizenz bedarf der Entscheidung des Repository-Eigentümers.
 
 Siehe RELEASE.md für Signatur und Veröffentlichung.
+

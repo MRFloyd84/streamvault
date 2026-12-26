@@ -7,6 +7,12 @@ class YoutubeRulesTest {
     private fun entry(id:String,channel:String,title:String,published:String="2026-12-24T10:00:00Z") =
         """<entry><yt:videoId>$id</yt:videoId><yt:channelId>$channel</yt:channelId><title>$title</title><published>$published</published><media:group><media:thumbnail url="https://i.ytimg.com/vi/$id/hqdefault.jpg"/></media:group></entry>"""
     private fun feed(items:String)=("""<feed xmlns="http://www.w3.org/2005/Atom" xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/">"""+items+"</feed>").toByteArray()
+    @Test fun validatesKeyFormatBeforeAnyNetworkCall() {
+        assertTrue(YoutubeApi.validKeyFormat("TEST_only_not_a_google_key_1234567890"))
+        assertFalse(YoutubeApi.validKeyFormat(""))
+        assertFalse(YoutubeApi.validKeyFormat("too-short"))
+        assertFalse(YoutubeApi.validKeyFormat("invalid&key=secret123456789012345"))
+    }
     @Test fun strictlyFiltersToMainChannel() {
         val videos=YtRules.parseFeed(feed(entry("AbcdEF_1234",YtRules.CHANNEL,"Spiel &amp; Folgen")+
             entry("Zyxwvut9876","UCother","Anderer Kanal")+
@@ -49,3 +55,4 @@ class YoutubeRulesTest {
         } catch (_:IllegalArgumentException) {}
     }
 }
+

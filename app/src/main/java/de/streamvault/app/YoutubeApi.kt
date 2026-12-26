@@ -70,7 +70,7 @@ object YoutubeApi {
     private val http=OkHttpClient.Builder().connectTimeout(12,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
     private fun get(url:String):ByteArray {
-        val req=Request.Builder().url(url).header("User-Agent","StreamVault/1.3.0 (Android)").build()
+        val req=Request.Builder().url(url).header("User-Agent","StreamVault/1.3.1 (Android)").build()
         http.newCall(req).execute().use { r ->
             if(!r.isSuccessful) error("YouTube-Anfrage: HTTP "+r.code)
             val body=r.body ?: error("Leere YouTube-Antwort")
@@ -93,15 +93,27 @@ object YoutubeApi {
         }
         error("Der öffentliche YouTube-Feed liefert derzeit keine bestätigten Videos.")
     }
+    fun validKeyFormat(key:String)=key.matches(Regex("[A-Za-z0-9_-]{20,120}"))
+    fun validateKey(key:String) {
+        val result=api(key,"playlists",mapOf("part" to "id","channelId" to YtRules.CHANNEL,"maxResults" to "1"))
+        require(result.optJSONArray("items")!=null) { "Keine gültige Antwort von YouTube." }
+    }
     private fun api(key:String,method:String,params:Map<String,String>):JSONObject {
-        require(key.matches(Regex("[A-Za-z0-9_-]{20,120}"))) { "Ungültiger API-Schlüssel" }
+        require(validKeyFormat(key)) { "Ungültiger API-Schlüssel" }
         val url=("https://www.googleapis.com/youtube/v3/"+method).toHttpUrl().newBuilder()
             .addQueryParameter("key",key).apply { params.forEach { (k,v) -> addQueryParameter(k,v) } }.build()
         // Never log the URL or exception text; it contains the local API key.
         return try { JSONObject(get(url.toString()).toString(Charsets.UTF_8)) }
         catch(e:Exception) {
             val code=Regex("HTTP (\\d{3})").find(e.message.orEmpty())?.groupValues?.getOrNull(1)
-            error(if(code!=null) "YouTube Data API: HTTP "+code+" • Schlüssel, Kontingent oder Internet prüfen." else "YouTube Data API nicht erreichbar.")
+            error(when(code) {
+                "400" -> "Schlüssel ungültig oder Anfrage abgelehnt (400). Bitte Schlüssel kopieren und erneut prüfen."
+                "401" -> "Google hat den Schlüssel nicht akzeptiert (401)."
+                "403" -> "Zugriff verweigert (403): YouTube Data API v3 aktivieren, Schlüsseleinschränkungen und Kontingent prüfen."
+                "429" -> "Google-Kontingent vorübergehend erreicht (429)."
+                null -> "YouTube Data API nicht erreichbar."
+                else -> "YouTube Data API: HTTP "+code
+            })
         }
     }
     private fun entries(j:JSONObject):List<JSONObject> {
@@ -193,3 +205,4 @@ object YoutubeApi {
         return YtPage(videos.distinctBy { it.id },result.optString("nextPageToken").takeIf { it.isNotBlank() },true)
     }
 }
+

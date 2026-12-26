@@ -23,6 +23,10 @@ class YoutubePlayerActivity:Activity() {
     private lateinit var status:TextView
     private lateinit var playback:TextView
     private lateinit var controls:TextView
+    private lateinit var bar:LinearLayout
+    private lateinit var fullscreenButton:TextView
+    private var appFullscreen=false
+    private var normalSystemUi=0
     private val tv by lazy { Device.isTv(this) }
     private var webControls=false
     private var loadTimedOut=false
@@ -53,7 +57,7 @@ class YoutubePlayerActivity:Activity() {
         command("window.svSnapshot ? window.svSnapshot() : null") { value ->
             val j=runCatching { JSONObject(value) }.getOrNull() ?: return@command
             lastError=j.optInt("error",0)
-            if(lastError!=0) { showStatus(); return@command }
+            if(lastError!=0) { if(appFullscreen) exitAppFullscreen(); showStatus(); return@command }
             ready=j.optBoolean("ready")
             autoplayBlocked=j.optBoolean("blocked")
             if(ready) {
@@ -84,7 +88,7 @@ class YoutubePlayerActivity:Activity() {
             else -> ""
         }
         status.text=text
-        status.visibility=if(text.isNotEmpty()) View.VISIBLE else View.GONE
+        status.visibility=if(!appFullscreen && text.isNotEmpty()) View.VISIBLE else View.GONE
     }
     private fun playerVisible():Boolean {
         if(!active || !web.isShown || !hasWindowFocus() || web.width<=0 || web.height<=0) return false
@@ -115,6 +119,31 @@ class YoutubePlayerActivity:Activity() {
         if(focus && ::playback.isInitialized) playback.requestFocus()
         showStatus()
     }
+    /** Enlarge the unchanged official iframe, without covering its controls or reloading it. */
+    @Suppress("DEPRECATION")
+    private fun enterAppFullscreen() {
+        if(!tv || appFullscreen || custom!=null) return
+        leaveWebControls(false)
+        appFullscreen=true
+        normalSystemUi=window.decorView.systemUiVisibility
+        window.decorView.systemUiVisibility=normalSystemUi or View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        bar.visibility=View.GONE
+        status.visibility=View.GONE
+        content.isFocusableInTouchMode=true
+        content.requestFocus()
+    }
+    @Suppress("DEPRECATION")
+    private fun exitAppFullscreen(focus:Boolean=true) {
+        if(!appFullscreen) return
+        appFullscreen=false
+        window.decorView.systemUiVisibility=normalSystemUi
+        bar.visibility=View.VISIBLE
+        content.isFocusableInTouchMode=false
+        content.isFocusable=false
+        showStatus()
+        if(focus) fullscreenButton.requestFocus()
+    }
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         videoId=intent.getStringExtra("id").orEmpty()
@@ -122,7 +151,7 @@ class YoutubePlayerActivity:Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root=FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK) }
-        val bar=LinearLayout(this).apply {
+        bar=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL; setBackgroundColor(Ui.panel); gravity=android.view.Gravity.CENTER_VERTICAL
             val pad=Ui.dp(this@YoutubePlayerActivity,if(tv) 24 else 4)
             setPadding(pad,Ui.dp(this@YoutubePlayerActivity,4),pad,Ui.dp(this@YoutubePlayerActivity,4))
@@ -134,11 +163,14 @@ class YoutubePlayerActivity:Activity() {
         }
         val close=Ui.action(this,"Zurück") { finish() }.apply { id=View.generateViewId() }
         controls=Ui.action(this,"Original-Player") { if(webControls) leaveWebControls() else enterWebControls() }.apply { id=View.generateViewId() }
+        fullscreenButton=Ui.action(this,"Vollbild") { enterAppFullscreen() }.apply {
+            id=View.generateViewId(); contentDescription="Vollbild öffnen. Zurück oder Pfeil nach oben verlässt Vollbild."
+        }
         val external=Ui.action(this,"YouTube") { snapshot(); command("window.svPause && window.svPause()"); YoutubeOpen.video(this,videoId) }
             .apply { id=View.generateViewId(); contentDescription="In offizieller YouTube-App öffnen" }
         if(tv) {
             // Explicit horizontal focus chain; the iframe is not a D-pad target until requested.
-            val buttons=listOf(playback,controls,external,close)
+            val buttons=listOf(playback,fullscreenButton,controls,external,close)
             buttons.forEachIndexed { index,item ->
                 item.isFocusableInTouchMode=true
                 item.nextFocusLeftId=buttons[(index+buttons.size-1)%buttons.size].id
@@ -179,16 +211,17 @@ class YoutubePlayerActivity:Activity() {
                     return true
                 }
                 override fun onReceivedError(view:WebView,request:WebResourceRequest,error:WebResourceError) {
-                    if(request.isForMainFrame) { status.text="YouTube-Player nicht erreichbar • YouTube-App öffnen."; status.visibility=View.VISIBLE }
+                    if(request.isForMainFrame) { if(appFullscreen) exitAppFullscreen(); status.text="YouTube-Player nicht erreichbar • YouTube-App öffnen."; status.visibility=View.VISIBLE }
                 }
             }
             webChromeClient=object:WebChromeClient() {
                 override fun onShowCustomView(v:View,c:CustomViewCallback) {
                     if(custom!=null) { c.onCustomViewHidden(); return }
+                    if(appFullscreen) exitAppFullscreen(false)
                     custom=v; customCallback=c; content.visibility=View.GONE
                     root.addView(v,FrameLayout.LayoutParams(-1,-1)); v.requestFocus()
                 }
-                override fun onHideCustomView() { exitFullscreen() }
+                override fun onHideCustomView() { exitCustomFullscreen() }
             }
         }
         // No change to Twitch's separately opted-in cookie policy.
@@ -220,7 +253,7 @@ window.svPause=function(){if(ready&&player)player.pauseVideo()};
         pendingPlay=tv
         handler.postDelayed({ if(active && !ready && !isDestroyed) { loadTimedOut=true; showStatus() } },18000L)
     }
-    private fun exitFullscreen() {
+    private fun exitCustomFullscreen() {
         val v=custom ?: return
         root.removeView(v); custom=null; content.visibility=View.VISIBLE
         val cb=customCallback; customCallback=null; cb?.onCustomViewHidden()
@@ -237,8 +270,16 @@ window.svPause=function(){if(ready&&player)player.pauseVideo()};
                 }
                 return true
             }
+            if(appFullscreen && custom==null) {
+                val action=YoutubeTvFocusRules.appFullscreenAction(key)
+                if(action!=YoutubeTvFocusRules.FullscreenAction.NONE) {
+                    if(action==YoutubeTvFocusRules.FullscreenAction.EXIT && event.action==KeyEvent.ACTION_UP) exitAppFullscreen()
+                    if(action==YoutubeTvFocusRules.FullscreenAction.TOGGLE && event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0) togglePlayback()
+                    return true
+                }
+            }
             if(key in listOf(KeyEvent.KEYCODE_MENU,KeyEvent.KEYCODE_BACK) && YoutubeTvFocusRules.returnToNative(tv,webControls,custom!=null)) {
-                if(event.action==KeyEvent.ACTION_UP) { if(custom!=null) exitFullscreen() else leaveWebControls() }
+                if(event.action==KeyEvent.ACTION_UP) { if(custom!=null) exitCustomFullscreen() else leaveWebControls() }
                 return true
             }
             val recover=YoutubeTvFocusRules.recoverPlay(tv,webControls,custom!=null,currentFocus==null,web.hasFocus())
@@ -254,10 +295,10 @@ window.svPause=function(){if(ready&&player)player.pauseVideo()};
         return super.dispatchKeyEvent(event)
     }
     @Deprecated("Legacy back")
-    override fun onBackPressed() { if(custom!=null) exitFullscreen() else if(tv && webControls) leaveWebControls() else finish() }
+    override fun onBackPressed() { if(custom!=null) exitCustomFullscreen() else if(appFullscreen) exitAppFullscreen() else if(tv && webControls) leaveWebControls() else finish() }
     override fun onResume() {
         super.onResume()
-        if(::web.isInitialized) { active=true; web.onResume(); if(tv && !webControls && custom==null) playback.requestFocus(); handler.removeCallbacks(ticker); handler.post(ticker) }
+        if(::web.isInitialized) { active=true; web.onResume(); if(tv && appFullscreen) content.requestFocus() else if(tv && !webControls && custom==null) playback.requestFocus(); handler.removeCallbacks(ticker); handler.post(ticker) }
     }
     override fun onPause() {
         active=false; pendingPlay=false; handler.removeCallbacks(ticker)
@@ -266,7 +307,8 @@ window.svPause=function(){if(ready&&player)player.pauseVideo()};
     }
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        if(::web.isInitialized) { exitFullscreen(); web.stopLoading(); content.removeView(web); web.destroy() }
+        if(::web.isInitialized) { exitCustomFullscreen(); exitAppFullscreen(false); web.stopLoading(); content.removeView(web); web.destroy() }
         super.onDestroy()
     }
 }
+

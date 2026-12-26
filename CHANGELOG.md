@@ -1,3 +1,10 @@
+# StreamVault 1.3.1 – Vollbild und YouTube-Einrichtung
+
+- Google TV: eigene Vollbild-Taste direkt rechts neben Abspielen/Pause; der offizielle IFrame wird ohne Neustart auf den gesamten Bildschirm vergrößert. OK steuert Wiedergabe/Pause, Zurück, Menü oder Pfeil hoch/runter verlässt Vollbild und setzt den Fokus zurück auf Vollbild.
+- Original-YouTube-Player, externe YouTube-App und die bisherigen TV-Tasten bleiben erreichbar. Keine Überlagerung der YouTube-Bedienelemente, keine Änderung der Werbe- oder Anmelderegeln.
+- Gemeinsame Einrichtung für YouTube-Playlists und Archiv: Smartphone-QR zur kompakten Anleitung, direkte Google-Links und Prüfung des individuellen API-Schlüssels vor lokalem Speichern. Ein fehlerhafter neuer Schlüssel ersetzt keinen vorhandenen.
+- Ohne eigenen API-Schlüssel bleibt der öffentliche Upload-Feed bzw. die offizielle Playlist-Seite verfügbar. Bisherige lokale Daten bleiben erhalten.
+
 # StreamVault 1.3.0 – YouTube TV-Steuerung und echte Playlists
 
 - YouTube auf Google TV: große native Wiedergabe-/Pause-Taste im anfänglichen Fokus, explizite horizontale Fernbedienungsnavigation und automatische Wiedergabe nach Auswahl nur bei sichtbarem, bereitem Player. Media-Tasten funktionieren unabhängig vom Fokus; Pfeil/OK holen bei verlorenem Fokus die native Steuerung zurück. Keine doppelte Titelzeile, großzügigerer TV-Rand.
@@ -130,3 +137,4 @@
 - Optionaler eigener HTTPS-Snapshot-Sync; Server separat einrichten, kein automatisches Zusammenführen.
 
 Die Wiedergabe-Engine bleibt Media3/HLS. Funktionen noch nicht auf Geräten getestet.
+
